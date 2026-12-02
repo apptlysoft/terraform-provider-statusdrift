@@ -1,5 +1,9 @@
 # StatusDrift Terraform Provider
 
+[![Terraform Registry](https://img.shields.io/badge/terraform-registry-7B42BC?logo=terraform)](https://registry.terraform.io/providers/apptlysoft/statusdrift/latest)
+[![Latest release](https://img.shields.io/github/v/release/apptlysoft/terraform-provider-statusdrift)](https://github.com/apptlysoft/terraform-provider-statusdrift/releases/latest)
+[![License: MPL 2.0](https://img.shields.io/badge/license-MPL%202.0-blue)](LICENSE)
+
 The StatusDrift provider manages [StatusDrift](https://statusdrift.com) uptime monitoring infrastructure as code.
 
 ## Requirements
@@ -78,6 +82,14 @@ make generate
 make build-all
 ```
 
+## Documentation
+
+The full reference for every resource and data source is on the [Terraform Registry](https://registry.terraform.io/providers/apptlysoft/statusdrift/latest/docs). Release notes are in [CHANGELOG.md](CHANGELOG.md).
+
+## Contributing
+
+See [CONTRIBUTING.md](CONTRIBUTING.md). Report security problems as described in [SECURITY.md](SECURITY.md).
+
 ## License
 
-Mozilla Public License 2.0 — see [LICENSE](LICENSE).
+Mozilla Public License 2.0. See [LICENSE](LICENSE).

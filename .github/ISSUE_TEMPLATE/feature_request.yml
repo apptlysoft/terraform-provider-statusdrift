@@ -1,0 +1,22 @@
+name: Feature request
+description: A new resource, data source, attribute or behavior
+labels: ["enhancement"]
+body:
+  - type: textarea
+    id: use-case
+    attributes:
+      label: What are you trying to do?
+      description: Describe the use case, not only the solution
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposed configuration
+      description: How you would like to write it in Terraform
+      render: hcl
+  - type: textarea
+    id: context
+    attributes:
+      label: Anything else
+      description: Links to StatusDrift API documentation, workarounds you use today

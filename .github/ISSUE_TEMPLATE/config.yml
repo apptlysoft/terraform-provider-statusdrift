@@ -1,0 +1,11 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Provider documentation
+    url: https://registry.terraform.io/providers/apptlysoft/statusdrift/latest/docs
+    about: Reference for every resource and data source
+  - name: StatusDrift help
+    url: https://statusdrift.com/help
+    about: Questions about your StatusDrift account or the service itself
+  - name: Report a security problem
+    url: https://github.com/apptlysoft/terraform-provider-statusdrift/security/advisories/new
+    about: Report vulnerabilities privately, not in a public issue
