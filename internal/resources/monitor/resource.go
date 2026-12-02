@@ -6,6 +6,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/hashicorp/terraform-plugin-framework-validators/float64validator"
 	"github.com/hashicorp/terraform-plugin-framework-validators/int64validator"
 	"github.com/hashicorp/terraform-plugin-framework-validators/listvalidator"
 	"github.com/hashicorp/terraform-plugin-framework-validators/stringvalidator"
@@ -21,6 +22,7 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/stringplanmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
 	"github.com/hashicorp/terraform-plugin-framework/types"
+	"github.com/hashicorp/terraform-plugin-framework/types/basetypes"
 	"github.com/hashicorp/terraform-plugin-log/tflog"
 
 	"github.com/apptlysoft/terraform-provider-statusdrift/internal/apiclient"
@@ -61,7 +63,7 @@ func (r *monitorResource) Schema(_ context.Context, _ resource.SchemaRequest, re
 				Required:    true,
 			},
 			"type": schema.StringAttribute{
-				Description: "The type of monitor. Valid values: HTTPS, HTTP_KEYWORD, HTTPS_CERT, TCP, UDP, PING, PUSH, DNS.",
+				Description: "The type of monitor. Valid values: HTTPS, HTTP_KEYWORD, HTTPS_CERT, TCP, UDP, PING, PUSH, DNS, PAGESPEED. A PAGESPEED monitor runs Lighthouse audits of a page and needs the page_speed attribute.",
 				Required:    true,
 				PlanModifiers: []planmodifier.String{
 					stringplanmodifier.RequiresReplace(),
@@ -76,11 +78,12 @@ func (r *monitorResource) Schema(_ context.Context, _ resource.SchemaRequest, re
 						"PING",
 						"PUSH",
 						"DNS",
+						"PAGESPEED",
 					),
 				},
 			},
 			"interval": schema.Int64Attribute{
-				Description: "The monitoring interval in minutes. Valid values depend on monitor type: non-DNS [0,1,5,10,15,30,60,1440], DNS [60,120,180,240,360,480,720,1440].",
+				Description: "The monitoring interval in minutes. Valid values depend on monitor type: DNS [60,120,180,240,360,480,720,1440], PAGESPEED [60,180,360,720,1440], all other types [0,1,5,10,15,30,60,1440].",
 				Required:    true,
 			},
 			"enabled": schema.BoolAttribute{
@@ -90,7 +93,7 @@ func (r *monitorResource) Schema(_ context.Context, _ resource.SchemaRequest, re
 				Default:     booldefault.StaticBool(true),
 			},
 			"location_type": schema.StringAttribute{
-				Description: "Location selection type. Valid values: locations, region.",
+				Description: "Location selection type. Valid values: locations, region. A PAGESPEED monitor needs \"locations\" and no location_ids or location_names: it runs in its page_speed region.",
 				Required:    true,
 				Validators: []validator.String{
 					stringvalidator.OneOf("locations", "region"),
@@ -257,7 +260,7 @@ func (r *monitorResource) Schema(_ context.Context, _ resource.SchemaRequest, re
 				},
 			},
 			"checks_down_to_alert": schema.Int64Attribute{
-				Description: "Number of consecutive checks that must fail before alerting (1-10).",
+				Description: "Number of consecutive checks that must fail before alerting (1-10). Not used for PAGESPEED monitors: set page_speed.breaches_to_alert instead.",
 				Optional:    true,
 				Computed:    true,
 				Default:     int64default.StaticInt64(1),
@@ -272,6 +275,79 @@ func (r *monitorResource) Schema(_ context.Context, _ resource.SchemaRequest, re
 				Default:     int64default.StaticInt64(20000),
 				Validators: []validator.Int64{
 					int64validator.Between(100, 60000),
+				},
+			},
+
+			// PAGESPEED settings
+			"page_speed": schema.SingleNestedAttribute{
+				Description: "Page speed settings. Required for PAGESPEED monitors, not allowed for other types. Thresholds are optional; an audit that breaks any of them counts as a breach.",
+				Optional:    true,
+				Attributes: map[string]schema.Attribute{
+					"device": schema.StringAttribute{
+						Description: "The device the page is audited as. Valid values: mobile, desktop. Cannot be changed after creation. To audit a page on both, create two monitors and link them with pair_with_monitor_id.",
+						Required:    true,
+						PlanModifiers: []planmodifier.String{
+							stringplanmodifier.RequiresReplace(),
+						},
+						Validators: []validator.String{
+							stringvalidator.OneOf("mobile", "desktop"),
+						},
+					},
+					"region": schema.StringAttribute{
+						Description: "The region the audit runs in, e.g. \"eu-central-1\". See the statusdrift_page_speed_regions data source.",
+						Required:    true,
+					},
+					"min_performance_score": schema.Int64Attribute{
+						Description: "Breach when the Lighthouse performance score is below this (1-100).",
+						Optional:    true,
+						Validators: []validator.Int64{
+							int64validator.Between(1, 100),
+						},
+					},
+					"max_lcp_ms": schema.Int64Attribute{
+						Description: "Breach when Largest Contentful Paint, in milliseconds, is above this (100-60000).",
+						Optional:    true,
+						Validators: []validator.Int64{
+							int64validator.Between(100, 60000),
+						},
+					},
+					"max_cls": schema.Float64Attribute{
+						Description: "Breach when Cumulative Layout Shift is above this (0-5).",
+						Optional:    true,
+						Validators: []validator.Float64{
+							float64validator.Between(0, 5),
+						},
+					},
+					"max_tbt_ms": schema.Int64Attribute{
+						Description: "Breach when Total Blocking Time, in milliseconds, is above this (0-60000).",
+						Optional:    true,
+						Validators: []validator.Int64{
+							int64validator.Between(0, 60000),
+						},
+					},
+					"breaches_to_alert": schema.Int64Attribute{
+						Description: "Consecutive breaching audits before an incident opens (1-10).",
+						Optional:    true,
+						Computed:    true,
+						Default:     int64default.StaticInt64(2),
+						Validators: []validator.Int64{
+							int64validator.Between(1, 10),
+						},
+					},
+					"pair_with_monitor_id": schema.Int64Attribute{
+						Description: "The ID of an existing, unpaired page speed monitor of the other device and the same page. The two become a desktop and mobile pair. Only used when the monitor is created; changing it to another monitor replaces this one.",
+						Optional:    true,
+						PlanModifiers: []planmodifier.Int64{
+							int64planmodifier.RequiresReplaceIf(
+								func(_ context.Context, req planmodifier.Int64Request, resp *int64planmodifier.RequiresReplaceIfFuncResponse) {
+									// An imported monitor has no recorded partner: adopting one is not a change.
+									resp.RequiresReplace = !req.StateValue.IsNull() && !req.PlanValue.IsNull() && !req.PlanValue.IsUnknown()
+								},
+								"Changing the monitor to pair with replaces the monitor.",
+								"Changing the monitor to pair with replaces the monitor.",
+							),
+						},
+					},
 				},
 			},
 		},
@@ -429,12 +505,57 @@ func (r *monitorResource) ValidateConfig(ctx context.Context, req resource.Valid
 				"The 'dns_hostname' attribute is required for monitor type \"DNS\".",
 			)
 		}
+	case "PAGESPEED":
+		if data.URL.IsNull() || data.URL.IsUnknown() {
+			resp.Diagnostics.AddAttributeError(
+				path.Root("url"),
+				"Missing Required Attribute",
+				"The 'url' attribute is required for monitor type \"PAGESPEED\".",
+			)
+		}
+		if data.PageSpeed.IsNull() {
+			resp.Diagnostics.AddAttributeError(
+				path.Root("page_speed"),
+				"Missing Required Attribute",
+				"The 'page_speed' attribute is required for monitor type \"PAGESPEED\".",
+			)
+		}
+		if !data.LocationType.IsNull() && !data.LocationType.IsUnknown() && data.LocationType.ValueString() != "locations" {
+			resp.Diagnostics.AddAttributeError(
+				path.Root("location_type"),
+				"Invalid Location Type",
+				"A PAGESPEED monitor needs location_type \"locations\". It runs in its page_speed region.",
+			)
+		}
+		if !data.LocationIDs.IsNull() || !data.LocationNames.IsNull() {
+			resp.Diagnostics.AddError(
+				"Locations Not Supported",
+				"A PAGESPEED monitor runs in its page_speed region. Remove 'location_ids' and 'location_names'.",
+			)
+		}
+	}
+
+	if monitorType != "PAGESPEED" && !data.PageSpeed.IsNull() && !data.PageSpeed.IsUnknown() {
+		resp.Diagnostics.AddAttributeError(
+			path.Root("page_speed"),
+			"Page Speed Settings Not Supported",
+			fmt.Sprintf("The 'page_speed' attribute is only supported for monitor type \"PAGESPEED\", not %q.", monitorType),
+		)
 	}
 
 	// Validate interval values based on type.
 	if !data.Interval.IsNull() && !data.Interval.IsUnknown() {
 		interval := data.Interval.ValueInt64()
-		if monitorType == "DNS" {
+		if monitorType == "PAGESPEED" {
+			validPageSpeedIntervals := map[int64]bool{60: true, 180: true, 360: true, 720: true, 1440: true}
+			if !validPageSpeedIntervals[interval] {
+				resp.Diagnostics.AddAttributeError(
+					path.Root("interval"),
+					"Invalid Interval for PAGESPEED Monitor",
+					"PAGESPEED monitors support intervals: 60, 180, 360, 720, 1440.",
+				)
+			}
+		} else if monitorType == "DNS" {
 			validDNSIntervals := map[int64]bool{60: true, 120: true, 180: true, 240: true, 360: true, 480: true, 720: true, 1440: true}
 			if !validDNSIntervals[interval] {
 				resp.Diagnostics.AddAttributeError(
@@ -449,7 +570,7 @@ func (r *monitorResource) ValidateConfig(ctx context.Context, req resource.Valid
 				resp.Diagnostics.AddAttributeError(
 					path.Root("interval"),
 					"Invalid Interval",
-					"Non-DNS monitors support intervals: 0, 1, 5, 10, 15, 30, 60, 1440.",
+					"Monitors other than DNS and PAGESPEED support intervals: 0, 1, 5, 10, 15, 30, 60, 1440.",
 				)
 			}
 		}
@@ -469,7 +590,7 @@ func (r *monitorResource) ValidateConfig(ctx context.Context, req resource.Valid
 	// Skip if either value is unknown (e.g. from a variable) — will be validated at plan/apply time
 	idsUnknown := data.LocationIDs.IsUnknown()
 	namesUnknown := data.LocationNames.IsUnknown()
-	if !data.LocationType.IsUnknown() && data.LocationType.ValueString() == "locations" && !idsSet && !namesSet && !idsUnknown && !namesUnknown {
+	if monitorType != "PAGESPEED" && !data.LocationType.IsUnknown() && data.LocationType.ValueString() == "locations" && !idsSet && !namesSet && !idsUnknown && !namesUnknown {
 		resp.Diagnostics.AddError(
 			"Missing Location Configuration",
 			"One of 'location_ids' or 'location_names' is required when location_type is 'locations'.",
@@ -569,7 +690,7 @@ func (r *monitorResource) Create(ctx context.Context, req resource.CreateRequest
 		return
 	}
 
-	input, diags := modelToInput(ctx, &plan, r.client)
+	input, diags := modelToInput(ctx, &plan, r.client, true)
 	resp.Diagnostics.Append(diags...)
 	if resp.Diagnostics.HasError() {
 		return
@@ -647,7 +768,7 @@ func (r *monitorResource) Update(ctx context.Context, req resource.UpdateRequest
 
 	id := int(plan.ID.ValueInt64())
 
-	input, diags := modelToInput(ctx, &plan, r.client)
+	input, diags := modelToInput(ctx, &plan, r.client, false)
 	resp.Diagnostics.Append(diags...)
 	if resp.Diagnostics.HasError() {
 		return
@@ -720,7 +841,7 @@ func (r *monitorResource) ImportState(ctx context.Context, req resource.ImportSt
 // Model-to-API conversion
 // ---------------------------------------------------------------------------
 
-func modelToInput(ctx context.Context, m *MonitorModel, client *apiclient.Client) (apiclient.MonitorInput, diag.Diagnostics) {
+func modelToInput(ctx context.Context, m *MonitorModel, client *apiclient.Client, creating bool) (apiclient.MonitorInput, diag.Diagnostics) {
 	var diags diag.Diagnostics
 
 	input := apiclient.MonitorInput{
@@ -925,6 +1046,33 @@ func modelToInput(ctx context.Context, m *MonitorModel, client *apiclient.Client
 		input.Assertions = assertions
 	}
 
+	// PageSpeed
+	if !m.PageSpeed.IsNull() && !m.PageSpeed.IsUnknown() {
+		var ps PageSpeedModel
+		diags.Append(m.PageSpeed.As(ctx, &ps, basetypes.ObjectAsOptions{})...)
+		if diags.HasError() {
+			return input, diags
+		}
+
+		pageSpeed := &apiclient.PageSpeedInput{
+			Device:              ps.Device.ValueString(),
+			Region:              ps.Region.ValueString(),
+			MinPerformanceScore: helpers.IntPtr(ps.MinPerformanceScore),
+			MaxLcpMs:            helpers.IntPtr(ps.MaxLcpMs),
+			MaxTbtMs:            helpers.IntPtr(ps.MaxTbtMs),
+			BreachesToAlert:     int(ps.BreachesToAlert.ValueInt64()),
+		}
+		if !ps.MaxCls.IsNull() && !ps.MaxCls.IsUnknown() {
+			v := ps.MaxCls.ValueFloat64()
+			pageSpeed.MaxCls = &v
+		}
+		// The API only accepts a partner when the monitor is created.
+		if creating {
+			pageSpeed.PairWithMonitorID = helpers.IntPtr(ps.PairWithMonitorID)
+		}
+		input.PageSpeed = pageSpeed
+	}
+
 	return input, diags
 }
 
@@ -955,8 +1103,10 @@ func apiToModel(ctx context.Context, monitor *apiclient.Monitor, m *MonitorModel
 	usesNames := !m.LocationNames.IsNull() && !m.LocationNames.IsUnknown()
 	if !usesNames {
 		if len(monitor.LocationIDs) > 0 {
-			ids := make([]attr.Value, len(monitor.LocationIDs))
-			for i, v := range monitor.LocationIDs {
+			// The API returns the IDs in its own order: keep the configured one
+			locationIDs := helpers.MatchIDOrder(monitor.LocationIDs, m.LocationIDs)
+			ids := make([]attr.Value, len(locationIDs))
+			for i, v := range locationIDs {
 				ids[i] = types.Int64Value(int64(v))
 			}
 			listVal, d := types.ListValue(types.Int64Type, ids)
@@ -1108,8 +1258,10 @@ func apiToModel(ctx context.Context, monitor *apiclient.Monitor, m *MonitorModel
 
 	// TagIDs — preserve plan/state value if API returns empty
 	if len(monitor.TagIDs) > 0 {
-		ids := make([]attr.Value, len(monitor.TagIDs))
-		for i, v := range monitor.TagIDs {
+		// The API returns the IDs in its own order: keep the configured one
+		tagIDs := helpers.MatchIDOrder(monitor.TagIDs, m.TagIDs)
+		ids := make([]attr.Value, len(tagIDs))
+		for i, v := range tagIDs {
 			ids[i] = types.Int64Value(int64(v))
 		}
 		listVal, d := types.ListValue(types.Int64Type, ids)
@@ -1121,7 +1273,12 @@ func apiToModel(ctx context.Context, monitor *apiclient.Monitor, m *MonitorModel
 
 	// Alert thresholds
 	m.LocationsDownToAlert = types.Int64Value(int64(monitor.LocationsDownToAlert))
-	m.ChecksDownToAlert = types.Int64Value(int64(monitor.ChecksDownToAlert))
+	// A PAGESPEED monitor counts breaching audits instead: the API mirrors
+	// page_speed.breaches_to_alert into checksDownToAlert, so the configured
+	// value is kept to avoid a diff the user cannot resolve.
+	if monitor.Type != "PAGESPEED" || m.ChecksDownToAlert.IsNull() || m.ChecksDownToAlert.IsUnknown() {
+		m.ChecksDownToAlert = types.Int64Value(int64(monitor.ChecksDownToAlert))
+	}
 	m.WarningThresholdMs = types.Int64Value(int64(monitor.WarningThresholdMs))
 
 	// DNSHostname
@@ -1300,6 +1457,39 @@ func apiToModel(ctx context.Context, monitor *apiclient.Monitor, m *MonitorModel
 		m.Assertions = listVal
 	} else {
 		m.Assertions = types.ListNull(assertionObjType)
+	}
+
+	// PageSpeed
+	if monitor.PageSpeed != nil {
+		// The partner a monitor was created with is not reported back.
+		pairWith := types.Int64Null()
+		if !m.PageSpeed.IsNull() && !m.PageSpeed.IsUnknown() {
+			var existing PageSpeedModel
+			if d := m.PageSpeed.As(ctx, &existing, basetypes.ObjectAsOptions{}); !d.HasError() && !existing.PairWithMonitorID.IsUnknown() {
+				pairWith = existing.PairWithMonitorID
+			}
+		}
+
+		ps := monitor.PageSpeed
+		maxCls := types.Float64Null()
+		if ps.MaxCls != nil {
+			maxCls = types.Float64Value(*ps.MaxCls)
+		}
+
+		obj, d := types.ObjectValue(pageSpeedAttrTypes, map[string]attr.Value{
+			"device":                types.StringValue(ps.Device),
+			"region":                types.StringValue(ps.Region),
+			"min_performance_score": helpers.Int64Value(ps.MinPerformanceScore),
+			"max_lcp_ms":            helpers.Int64Value(ps.MaxLcpMs),
+			"max_cls":               maxCls,
+			"max_tbt_ms":            helpers.Int64Value(ps.MaxTbtMs),
+			"breaches_to_alert":     types.Int64Value(int64(ps.BreachesToAlert)),
+			"pair_with_monitor_id":  pairWith,
+		})
+		diags.Append(d...)
+		m.PageSpeed = obj
+	} else {
+		m.PageSpeed = types.ObjectNull(pageSpeedAttrTypes)
 	}
 
 	return diags

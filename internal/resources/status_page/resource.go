@@ -8,6 +8,7 @@ import (
 
 	"github.com/hashicorp/terraform-plugin-framework-validators/int64validator"
 	"github.com/hashicorp/terraform-plugin-framework-validators/listvalidator"
+	"github.com/hashicorp/terraform-plugin-framework-validators/setvalidator"
 	"github.com/hashicorp/terraform-plugin-framework-validators/stringvalidator"
 	"github.com/hashicorp/terraform-plugin-framework/attr"
 	"github.com/hashicorp/terraform-plugin-framework/diag"
@@ -15,6 +16,7 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/resource"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/booldefault"
+	"github.com/hashicorp/terraform-plugin-framework/resource/schema/boolplanmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/int64default"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/int64planmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/planmodifier"
@@ -216,6 +218,65 @@ func (r *statusPageResource) Schema(_ context.Context, _ resource.SchemaRequest,
 				Default:     stringdefault.StaticString("light"),
 				Validators: []validator.String{
 					stringvalidator.OneOf("light", "dark"),
+				},
+			},
+			"language": schema.StringAttribute{
+				Description: "Language of the fixed texts of the public page, its subscriber emails, chat messages and feeds. Valid values: en, de, fr, es, sr, pt-BR, it, nl, pl, ja. Text you write yourself (names, announcements, incident updates) is shown as written. Defaults to en for a new page; when not set, the current language is kept.",
+				Optional:    true,
+				Computed:    true,
+				PlanModifiers: []planmodifier.String{
+					stringplanmodifier.UseStateForUnknown(),
+				},
+				Validators: []validator.String{
+					stringvalidator.OneOf("en", "de", "fr", "es", "sr", "pt-BR", "it", "nl", "pl", "ja"),
+				},
+			},
+			"template": schema.StringAttribute{
+				Description: "Design template of the public page. Valid values: classic (header band and one card per section), minimal (large centred status and collapsible groups), grid (component tiles), split (components beside incidents and announcements). All templates show the same data. Defaults to classic for a new page; when not set, the current template is kept.",
+				Optional:    true,
+				Computed:    true,
+				PlanModifiers: []planmodifier.String{
+					stringplanmodifier.UseStateForUnknown(),
+				},
+				Validators: []validator.String{
+					stringvalidator.OneOf("classic", "minimal", "grid", "split"),
+				},
+			},
+			"subscriptions_enabled": schema.BoolAttribute{
+				Description: "Whether visitors can subscribe to updates of the page. Needs a plan that includes status page subscriptions. When not set, the current setting is kept.",
+				Optional:    true,
+				Computed:    true,
+				PlanModifiers: []planmodifier.Bool{
+					boolplanmodifier.UseStateForUnknown(),
+				},
+			},
+			"subscriber_channels": schema.SetAttribute{
+				Description: "Subscription channels offered on the page, within those of the plan. Valid values: email, webhook, slack, teams, discord. When not set, the page keeps its current channels (all channels of the plan for a new page).",
+				Optional:    true,
+				ElementType: types.StringType,
+				Validators: []validator.Set{
+					setvalidator.ValueStringsAre(
+						stringvalidator.OneOf("email", "webhook", "slack", "teams", "discord"),
+					),
+				},
+			},
+			"notify_automatic_incidents": schema.BoolAttribute{
+				Description: "Whether subscribers are also notified about incidents the monitoring opens (after automatic_incident_delay_minutes). When not set, the current setting is kept.",
+				Optional:    true,
+				Computed:    true,
+				PlanModifiers: []planmodifier.Bool{
+					boolplanmodifier.UseStateForUnknown(),
+				},
+			},
+			"automatic_incident_delay_minutes": schema.Int64Attribute{
+				Description: "Minutes an automatic incident must stay open before subscribers hear about it (0-60). When not set, the current setting is kept.",
+				Optional:    true,
+				Computed:    true,
+				PlanModifiers: []planmodifier.Int64{
+					int64planmodifier.UseStateForUnknown(),
+				},
+				Validators: []validator.Int64{
+					int64validator.Between(0, 60),
 				},
 			},
 		},
@@ -473,6 +534,20 @@ func modelToInput(ctx context.Context, m *StatusPageModel) (apiclient.StatusPage
 		}
 	}
 
+	// Language, template and subscription settings: left out of the request
+	// when not configured, so the server keeps (or defaults) them.
+	input.Language = helpers.StringPtr(m.Language)
+	input.Template = helpers.StringPtr(m.Template)
+	input.SubscriptionsEnabled = helpers.BoolPtr(m.SubscriptionsEnabled)
+	input.NotifyAutomaticIncidents = helpers.BoolPtr(m.NotifyAutomaticIncidents)
+	input.AutomaticIncidentDelayMinutes = helpers.IntPtr(m.AutomaticIncidentDelayMinutes)
+
+	if !m.SubscriberChannels.IsNull() && !m.SubscriberChannels.IsUnknown() {
+		channels := []string{}
+		diags.Append(m.SubscriberChannels.ElementsAs(ctx, &channels, false)...)
+		input.SubscriberChannels = &channels
+	}
+
 	return input, diags
 }
 
@@ -497,6 +572,24 @@ func apiToModel(ctx context.Context, sp *apiclient.StatusPage, m *StatusPageMode
 	m.ShowOverallStatus = types.BoolValue(sp.ShowOverallStatus)
 	m.HidePoweredBy = types.BoolValue(sp.HidePoweredBy)
 	m.ColorTheme = types.StringValue(sp.ColorTheme)
+	m.Language = types.StringValue(sp.Language)
+	m.Template = types.StringValue(sp.Template)
+	m.SubscriptionsEnabled = types.BoolValue(sp.SubscriptionsEnabled)
+	m.NotifyAutomaticIncidents = types.BoolValue(sp.NotifyAutomaticIncidents)
+	m.AutomaticIncidentDelayMinutes = types.Int64Value(int64(sp.AutomaticIncidentDelayMinutes))
+
+	// SubscriberChannels — only tracked when configured. The API reports null
+	// (all channels of the plan) until channels are chosen, and has no way to
+	// go back to null, so an unconfigured attribute stays null.
+	if !m.SubscriberChannels.IsNull() && !m.SubscriberChannels.IsUnknown() {
+		channels := sp.SubscriberChannels
+		if channels == nil {
+			channels = []string{}
+		}
+		set, d := types.SetValueFrom(ctx, types.StringType, channels)
+		diags.Append(d...)
+		m.SubscriberChannels = set
+	}
 
 	if sp.Description != nil {
 		m.Description = types.StringValue(*sp.Description)

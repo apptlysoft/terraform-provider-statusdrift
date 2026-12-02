@@ -21,26 +21,29 @@ type statusPageDataSource struct {
 }
 
 type statusPageDataSourceModel struct {
-	ID                types.Int64  `tfsdk:"id"`
-	Slug              types.String `tfsdk:"slug"`
-	Name              types.String `tfsdk:"name"`
-	Type              types.String `tfsdk:"type"`
-	Enabled           types.Bool   `tfsdk:"enabled"`
-	Description       types.String `tfsdk:"description"`
-	MonitorID         types.Int64  `tfsdk:"monitor_id"`
-	MonitorGroupID    types.Int64  `tfsdk:"monitor_group_id"`
-	TagID             types.Int64  `tfsdk:"tag_id"`
-	ShowAnnouncements types.Bool   `tfsdk:"show_announcements"`
-	ShowIncidents     types.Bool   `tfsdk:"show_incidents"`
-	ShowHistory       types.Bool   `tfsdk:"show_history"`
-	HistoryDays       types.Int64  `tfsdk:"history_days"`
-	ShowUptime        types.Bool   `tfsdk:"show_uptime"`
-	ShowResponseTime  types.Bool   `tfsdk:"show_response_time"`
-	ShowOverallStatus types.Bool   `tfsdk:"show_overall_status"`
-	CustomDomain      types.String `tfsdk:"custom_domain"`
-	HidePoweredBy     types.Bool   `tfsdk:"hide_powered_by"`
-	Timezone          types.String `tfsdk:"timezone"`
-	ColorTheme        types.String `tfsdk:"color_theme"`
+	ID                   types.Int64  `tfsdk:"id"`
+	Slug                 types.String `tfsdk:"slug"`
+	Name                 types.String `tfsdk:"name"`
+	Type                 types.String `tfsdk:"type"`
+	Enabled              types.Bool   `tfsdk:"enabled"`
+	Description          types.String `tfsdk:"description"`
+	MonitorID            types.Int64  `tfsdk:"monitor_id"`
+	MonitorGroupID       types.Int64  `tfsdk:"monitor_group_id"`
+	TagID                types.Int64  `tfsdk:"tag_id"`
+	ShowAnnouncements    types.Bool   `tfsdk:"show_announcements"`
+	ShowIncidents        types.Bool   `tfsdk:"show_incidents"`
+	ShowHistory          types.Bool   `tfsdk:"show_history"`
+	HistoryDays          types.Int64  `tfsdk:"history_days"`
+	ShowUptime           types.Bool   `tfsdk:"show_uptime"`
+	ShowResponseTime     types.Bool   `tfsdk:"show_response_time"`
+	ShowOverallStatus    types.Bool   `tfsdk:"show_overall_status"`
+	CustomDomain         types.String `tfsdk:"custom_domain"`
+	HidePoweredBy        types.Bool   `tfsdk:"hide_powered_by"`
+	Timezone             types.String `tfsdk:"timezone"`
+	ColorTheme           types.String `tfsdk:"color_theme"`
+	Language             types.String `tfsdk:"language"`
+	Template             types.String `tfsdk:"template"`
+	SubscriptionsEnabled types.Bool   `tfsdk:"subscriptions_enabled"`
 }
 
 func NewDataSource() datasource.DataSource {
@@ -141,6 +144,18 @@ func (d *statusPageDataSource) Schema(_ context.Context, _ datasource.SchemaRequ
 				Description: "Color theme of the status page.",
 				Computed:    true,
 			},
+			"language": schema.StringAttribute{
+				Description: "Language of the fixed texts of the public page.",
+				Computed:    true,
+			},
+			"template": schema.StringAttribute{
+				Description: "Design template of the public page: classic, minimal, grid or split.",
+				Computed:    true,
+			},
+			"subscriptions_enabled": schema.BoolAttribute{
+				Description: "Whether visitors can subscribe to updates of the page.",
+				Computed:    true,
+			},
 		},
 	}
 }
@@ -236,6 +251,9 @@ func (d *statusPageDataSource) Read(ctx context.Context, req datasource.ReadRequ
 	state.ShowOverallStatus = types.BoolValue(page.ShowOverallStatus)
 	state.HidePoweredBy = types.BoolValue(page.HidePoweredBy)
 	state.ColorTheme = types.StringValue(page.ColorTheme)
+	state.Language = types.StringValue(page.Language)
+	state.Template = types.StringValue(page.Template)
+	state.SubscriptionsEnabled = types.BoolValue(page.SubscriptionsEnabled)
 
 	// Optional pointer fields
 	if page.Description != nil {

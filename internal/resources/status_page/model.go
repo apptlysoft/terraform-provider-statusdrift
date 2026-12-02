@@ -31,6 +31,13 @@ type StatusPageModel struct {
 	GoogleAnalyticsID    types.String `tfsdk:"google_analytics_id"`
 	SocialLinks          types.List   `tfsdk:"social_links"`
 	ColorTheme           types.String `tfsdk:"color_theme"`
+
+	Language                      types.String `tfsdk:"language"`
+	Template                      types.String `tfsdk:"template"`
+	SubscriptionsEnabled          types.Bool   `tfsdk:"subscriptions_enabled"`
+	SubscriberChannels            types.Set    `tfsdk:"subscriber_channels"`
+	NotifyAutomaticIncidents      types.Bool   `tfsdk:"notify_automatic_incidents"`
+	AutomaticIncidentDelayMinutes types.Int64  `tfsdk:"automatic_incident_delay_minutes"`
 }
 
 type SocialLinkModel struct {

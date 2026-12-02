@@ -55,3 +55,36 @@ resource "statusdrift_monitor" "dns_check" {
   dns_hostname        = "example.com"
   dns_monitoring_mode = "discovery"
 }
+
+# Page speed monitor: Lighthouse audits of a page, with optional thresholds.
+resource "statusdrift_monitor" "home_speed_mobile" {
+  name          = "Home page speed (Mobile)"
+  type          = "PAGESPEED"
+  url           = "https://example.com"
+  interval      = 360
+  location_type = "locations"
+
+  page_speed = {
+    device                = "mobile"
+    region                = "eu-central-1"
+    min_performance_score = 80
+    max_lcp_ms            = 2500
+    max_cls               = 0.1
+    breaches_to_alert     = 2
+  }
+}
+
+# The desktop monitor of the same page, paired with the mobile one.
+resource "statusdrift_monitor" "home_speed_desktop" {
+  name          = "Home page speed (Desktop)"
+  type          = "PAGESPEED"
+  url           = "https://example.com"
+  interval      = 360
+  location_type = "locations"
+
+  page_speed = {
+    device               = "desktop"
+    region               = "eu-central-1"
+    pair_with_monitor_id = statusdrift_monitor.home_speed_mobile.id
+  }
+}

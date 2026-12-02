@@ -33,6 +33,7 @@ import (
 	datasourceOnCallPolicy "github.com/apptlysoft/terraform-provider-statusdrift/internal/datasources/on_call_policy"
 	datasourceOnCallSchedule "github.com/apptlysoft/terraform-provider-statusdrift/internal/datasources/on_call_schedule"
 	datasourceOnCallSchedules "github.com/apptlysoft/terraform-provider-statusdrift/internal/datasources/on_call_schedules"
+	datasourcePageSpeedRegions "github.com/apptlysoft/terraform-provider-statusdrift/internal/datasources/page_speed_regions"
 	datasourceSlaPolicies "github.com/apptlysoft/terraform-provider-statusdrift/internal/datasources/sla_policies"
 	datasourceSlaPolicy "github.com/apptlysoft/terraform-provider-statusdrift/internal/datasources/sla_policy"
 	datasourceStatusPage "github.com/apptlysoft/terraform-provider-statusdrift/internal/datasources/status_page"
@@ -57,6 +58,9 @@ import (
 	resourceStatusPage "github.com/apptlysoft/terraform-provider-statusdrift/internal/resources/status_page"
 	resourceStatusPageAnnouncement "github.com/apptlysoft/terraform-provider-statusdrift/internal/resources/status_page_announcement"
 	resourceStatusPageSection "github.com/apptlysoft/terraform-provider-statusdrift/internal/resources/status_page_section"
+	resourceStatusPageSectionItem "github.com/apptlysoft/terraform-provider-statusdrift/internal/resources/status_page_section_item"
+	resourceStatusPageSubscriber "github.com/apptlysoft/terraform-provider-statusdrift/internal/resources/status_page_subscriber"
+	resourceStatusPageSubscriberSender "github.com/apptlysoft/terraform-provider-statusdrift/internal/resources/status_page_subscriber_sender"
 	resourceTag "github.com/apptlysoft/terraform-provider-statusdrift/internal/resources/tag"
 )
 
@@ -151,6 +155,9 @@ func (p *StatusDriftProvider) Resources(_ context.Context) []func() resource.Res
 		resourceAlert.NewResource,
 		resourceStatusPage.NewResource,
 		resourceStatusPageSection.NewResource,
+		resourceStatusPageSectionItem.NewResource,
+		resourceStatusPageSubscriber.NewResource,
+		resourceStatusPageSubscriberSender.NewResource,
 		resourceStatusPageAnnouncement.NewResource,
 		resourceMaintenanceWindow.NewResource,
 		resourceIncident.NewResource,
@@ -181,6 +188,7 @@ func (p *StatusDriftProvider) DataSources(_ context.Context) []func() datasource
 		datasourceMaintenanceWindow.NewDataSource,
 		datasourceMaintenanceWindows.NewDataSource,
 		datasourceLocations.NewDataSource,
+		datasourcePageSpeedRegions.NewDataSource,
 		datasourceStatusPageSection.NewDataSource,
 		datasourceStatusPageSections.NewDataSource,
 		datasourceStatusPageAnnouncement.NewDataSource,

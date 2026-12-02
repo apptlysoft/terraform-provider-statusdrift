@@ -40,6 +40,21 @@ type StatusPage struct {
 	GoogleAnalyticsID    *string      `json:"googleAnalyticsId"`
 	SocialLinks          []SocialLink `json:"socialLinks"`
 	ColorTheme           string       `json:"colorTheme"`
+
+	// Language of the fixed texts of the public page (en, de, fr, ...).
+	Language string `json:"language"`
+	// Design template of the public page (classic, minimal, grid, split).
+	Template string `json:"template"`
+
+	// Subscription settings.
+	SubscriptionsEnabled          bool     `json:"subscriptionsEnabled"`
+	SubscriberChannels            []string `json:"subscriberChannels"`
+	NotifyAutomaticIncidents      bool     `json:"notifyAutomaticIncidents"`
+	AutomaticIncidentDelayMinutes int      `json:"automaticIncidentDelayMinutes"`
+
+	// Progress of the custom domain (null without one, and in lists).
+	CustomHostnameState *string `json:"customHostnameState"`
+	CustomHostnameError *string `json:"customHostnameError"`
 }
 
 type StatusPageInput struct {
@@ -69,6 +84,14 @@ type StatusPageInput struct {
 	GoogleAnalyticsID    *string      `json:"googleAnalyticsId,omitempty"`
 	SocialLinks          []SocialLink `json:"socialLinks,omitempty"`
 	ColorTheme           string       `json:"colorTheme"`
+
+	// The fields below keep their current value on the server when omitted.
+	Language                      *string   `json:"language,omitempty"`
+	Template                      *string   `json:"template,omitempty"`
+	SubscriptionsEnabled          *bool     `json:"subscriptionsEnabled,omitempty"`
+	SubscriberChannels            *[]string `json:"subscriberChannels,omitempty"`
+	NotifyAutomaticIncidents      *bool     `json:"notifyAutomaticIncidents,omitempty"`
+	AutomaticIncidentDelayMinutes *int      `json:"automaticIncidentDelayMinutes,omitempty"`
 }
 
 func (c *Client) CreateStatusPage(input StatusPageInput) (*StatusPage, error) {

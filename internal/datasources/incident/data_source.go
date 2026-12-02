@@ -9,6 +9,7 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/types"
 
 	"github.com/apptlysoft/terraform-provider-statusdrift/internal/apiclient"
+	"github.com/apptlysoft/terraform-provider-statusdrift/internal/helpers"
 )
 
 var _ datasource.DataSource = &incidentDataSource{}
@@ -18,13 +19,15 @@ type incidentDataSource struct {
 }
 
 type incidentDataSourceModel struct {
-	ID         types.Int64  `tfsdk:"id"`
-	MonitorID  types.Int64  `tfsdk:"monitor_id"`
-	Message    types.String `tfsdk:"message"`
-	Priority   types.String `tfsdk:"priority"`
-	Resolved   types.Bool   `tfsdk:"resolved"`
-	ResolvedAt types.String `tfsdk:"resolved_at"`
-	CreatedAt  types.String `tfsdk:"created_at"`
+	ID           types.Int64  `tfsdk:"id"`
+	MonitorID    types.Int64  `tfsdk:"monitor_id"`
+	StatusPageID types.Int64  `tfsdk:"status_page_id"`
+	Name         types.String `tfsdk:"name"`
+	Message      types.String `tfsdk:"message"`
+	Priority     types.String `tfsdk:"priority"`
+	Resolved     types.Bool   `tfsdk:"resolved"`
+	ResolvedAt   types.String `tfsdk:"resolved_at"`
+	CreatedAt    types.String `tfsdk:"created_at"`
 }
 
 func NewDataSource() datasource.DataSource {
@@ -44,7 +47,15 @@ func (d *incidentDataSource) Schema(_ context.Context, _ datasource.SchemaReques
 				Required:    true,
 			},
 			"monitor_id": schema.Int64Attribute{
-				Description: "The ID of the monitor this incident belongs to.",
+				Description: "The ID of the monitor this incident belongs to. Null for an incident reported on a status page.",
+				Computed:    true,
+			},
+			"status_page_id": schema.Int64Attribute{
+				Description: "The ID of the status page the incident was reported on, about its manual components. Null for a monitor incident.",
+				Computed:    true,
+			},
+			"name": schema.StringAttribute{
+				Description: "The name of the incident (the title of a status page incident).",
 				Computed:    true,
 			},
 			"message": schema.StringAttribute{
@@ -100,7 +111,9 @@ func (d *incidentDataSource) Read(ctx context.Context, req datasource.ReadReques
 	}
 
 	state.ID = types.Int64Value(int64(incident.ID))
-	state.MonitorID = types.Int64Value(int64(incident.MonitorID))
+	state.MonitorID = helpers.Int64Value(incident.MonitorID)
+	state.StatusPageID = helpers.Int64Value(incident.StatusPageID)
+	state.Name = types.StringValue(incident.Name)
 	state.Resolved = types.BoolValue(incident.Resolved)
 	state.CreatedAt = types.StringValue(incident.CreatedAt)
 

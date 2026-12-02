@@ -358,9 +358,11 @@ func apiToModel(p *apiclient.SlaPolicy, m *SlaPolicyModel, diags *diag.Diagnosti
 		m.ResponseTimeThresholdMs = types.Int64Null()
 	}
 
-	m.MonitorIDs = intsToIDList(p.Monitors, diags)
-	m.TagIDs = intsToIDList(p.Tags, diags)
-	m.GroupIDs = intsToIDList(p.Groups, diags)
+	// m still holds the plan or the prior state here: the API returns the IDs in its
+	// own order, which must not show up as a change.
+	m.MonitorIDs = intsToIDList(p.Monitors, m.MonitorIDs, diags)
+	m.TagIDs = intsToIDList(p.Tags, m.TagIDs, diags)
+	m.GroupIDs = intsToIDList(p.Groups, m.GroupIDs, diags)
 }
 
 type idGetter interface {
@@ -368,13 +370,20 @@ type idGetter interface {
 }
 
 // intsToIDList converts a slice of ID-bearing objects to a Terraform types.List of Int64.
-func intsToIDList[T idGetter](refs []T, diags *diag.Diagnostics) types.List {
+// When the IDs are the ones in existing (the plan or the prior state) in another order,
+// the existing order is kept.
+func intsToIDList[T idGetter](refs []T, existing types.List, diags *diag.Diagnostics) types.List {
 	if len(refs) == 0 {
 		return types.ListNull(types.Int64Type)
 	}
-	ids := make([]attr.Value, len(refs))
+	apiIDs := make([]int64, len(refs))
 	for i, r := range refs {
-		ids[i] = types.Int64Value(int64(r.GetID()))
+		apiIDs[i] = int64(r.GetID())
+	}
+	apiIDs = helpers.MatchIDOrder(apiIDs, existing)
+	ids := make([]attr.Value, len(apiIDs))
+	for i, id := range apiIDs {
+		ids[i] = types.Int64Value(id)
 	}
 	listVal, d := types.ListValue(types.Int64Type, ids)
 	diags.Append(d...)

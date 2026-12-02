@@ -184,6 +184,19 @@ func (r *maintenanceWindowResource) Create(ctx context.Context, req resource.Cre
 	// Only take the ID from the response; keep plan values for everything
 	// else since the API Create response may omit or default fields.
 	plan.ID = types.Int64Value(int64(mw.ID))
+
+	// The API always creates a window enabled: a disabled one is switched off right after.
+	if !plan.Enabled.IsNull() && !plan.Enabled.IsUnknown() && !plan.Enabled.ValueBool() {
+		if _, err := r.client.UpdateMaintenanceWindow(mw.ID, apiclient.MaintenanceWindowPatch{"enabled": false}); err != nil {
+			// The window exists: keep it in state as it is, so the next apply disables it
+			plan.Enabled = types.BoolValue(true)
+			resp.Diagnostics.AddError(
+				"Error disabling maintenance window",
+				fmt.Sprintf("Maintenance window %d was created but could not be disabled: %s", mw.ID, err),
+			)
+		}
+	}
+
 	resp.Diagnostics.Append(resp.State.Set(ctx, &plan)...)
 }
 

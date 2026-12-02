@@ -310,7 +310,14 @@ func (r *onCallPolicyResource) Delete(ctx context.Context, req resource.DeleteRe
 	}
 
 	id := int(state.ID.ValueInt64())
-	err := r.client.DeleteOnCallPolicy(id)
+	newDefault, err := deletePolicy(r.client, id)
+	if newDefault != nil {
+		resp.Diagnostics.AddWarning(
+			"Default on-call policy changed",
+			fmt.Sprintf("On-call policy %d was the organization default, which the API does not delete. "+
+				"Policy %d (%q) was made the default in its place. Set is_default = true on the policy that should be the default.", id, newDefault.ID, newDefault.Name),
+		)
+	}
 	if err != nil {
 		if apiclient.IsNotFound(err) {
 			tflog.Warn(ctx, "on-call policy already deleted", map[string]any{"id": id})
@@ -321,6 +328,58 @@ func (r *onCallPolicyResource) Delete(ctx context.Context, req resource.DeleteRe
 	}
 
 	tflog.Trace(ctx, "deleted on-call policy", map[string]any{"id": id})
+}
+
+// policyClient is the part of the API client that deleting a policy needs.
+type policyClient interface {
+	DeleteOnCallPolicy(id int) error
+	ListOnCallPolicies() ([]apiclient.OnCallPolicy, error)
+	SetDefaultOnCallPolicy(id int) (*apiclient.OnCallPolicy, error)
+}
+
+// maxDefaultHandovers bounds the handovers of the default while deleting one policy:
+// policies deleted in parallel can pass the default back and forth.
+const maxDefaultHandovers = 5
+
+// deletePolicy deletes an on-call policy. The API refuses to delete the organization
+// default while another organization-wide policy exists, so the default is first handed
+// to the oldest of those. It returns the policy that became the default, if any.
+func deletePolicy(client policyClient, id int) (*apiclient.OnCallPolicy, error) {
+	var newDefault *apiclient.OnCallPolicy
+	for attempt := 0; ; attempt++ {
+		err := client.DeleteOnCallPolicy(id)
+		if err == nil || !apiclient.IsBadRequest(err) || attempt == maxDefaultHandovers {
+			return newDefault, err
+		}
+
+		policies, listErr := client.ListOnCallPolicies()
+		if listErr != nil {
+			return newDefault, err
+		}
+		isDefault := false
+		var successor *apiclient.OnCallPolicy
+		for i, policy := range policies {
+			switch {
+			case policy.ID == id:
+				isDefault = policy.IsDefault
+			case policy.ScopeType == "org_default" && (successor == nil || policy.ID < successor.ID):
+				successor = &policies[i]
+			}
+		}
+		if !isDefault || successor == nil {
+			// Refused for another reason, or there is no policy to hand the default to
+			return newDefault, err
+		}
+
+		if _, setErr := client.SetDefaultOnCallPolicy(successor.ID); setErr != nil {
+			if apiclient.IsNotFound(setErr) {
+				// The successor was deleted meanwhile: look again
+				continue
+			}
+			return newDefault, fmt.Errorf("%w (and policy %d could not be made the default instead: %s)", err, successor.ID, setErr)
+		}
+		newDefault = successor
+	}
 }
 
 func (r *onCallPolicyResource) ImportState(ctx context.Context, req resource.ImportStateRequest, resp *resource.ImportStateResponse) {

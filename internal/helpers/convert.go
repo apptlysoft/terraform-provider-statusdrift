@@ -28,3 +28,19 @@ func BoolPtr(v types.Bool) *bool {
 	b := v.ValueBool()
 	return &b
 }
+
+// Int64Value returns the int as a value, or null when the pointer is nil.
+func Int64Value(v *int) types.Int64 {
+	if v == nil {
+		return types.Int64Null()
+	}
+	return types.Int64Value(int64(*v))
+}
+
+// StringValue returns the string as a value, or null when the pointer is nil.
+func StringValue(v *string) types.String {
+	if v == nil {
+		return types.StringNull()
+	}
+	return types.StringValue(*v)
+}

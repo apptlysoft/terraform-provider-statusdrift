@@ -1,6 +1,9 @@
 package monitor
 
-import "github.com/hashicorp/terraform-plugin-framework/types"
+import (
+	"github.com/hashicorp/terraform-plugin-framework/attr"
+	"github.com/hashicorp/terraform-plugin-framework/types"
+)
 
 type MonitorModel struct {
 	ID                   types.Int64  `tfsdk:"id"`
@@ -39,6 +42,30 @@ type MonitorModel struct {
 	DNSMonitoringMode    types.String `tfsdk:"dns_monitoring_mode"`
 	Alerts               types.List   `tfsdk:"alert"`
 	Assertions           types.List   `tfsdk:"assertion"`
+	PageSpeed            types.Object `tfsdk:"page_speed"`
+}
+
+// PageSpeedModel holds the settings of a PAGESPEED monitor.
+type PageSpeedModel struct {
+	Device              types.String  `tfsdk:"device"`
+	Region              types.String  `tfsdk:"region"`
+	MinPerformanceScore types.Int64   `tfsdk:"min_performance_score"`
+	MaxLcpMs            types.Int64   `tfsdk:"max_lcp_ms"`
+	MaxCls              types.Float64 `tfsdk:"max_cls"`
+	MaxTbtMs            types.Int64   `tfsdk:"max_tbt_ms"`
+	BreachesToAlert     types.Int64   `tfsdk:"breaches_to_alert"`
+	PairWithMonitorID   types.Int64   `tfsdk:"pair_with_monitor_id"`
+}
+
+var pageSpeedAttrTypes = map[string]attr.Type{
+	"device":                types.StringType,
+	"region":                types.StringType,
+	"min_performance_score": types.Int64Type,
+	"max_lcp_ms":            types.Int64Type,
+	"max_cls":               types.Float64Type,
+	"max_tbt_ms":            types.Int64Type,
+	"breaches_to_alert":     types.Int64Type,
+	"pair_with_monitor_id":  types.Int64Type,
 }
 
 type AssertionModel struct {

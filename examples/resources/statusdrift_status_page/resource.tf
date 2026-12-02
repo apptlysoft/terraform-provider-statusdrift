@@ -15,3 +15,17 @@ resource "statusdrift_status_page" "public" {
   color_theme  = "light"
   timezone     = "America/New_York"
 }
+
+# Custom status page in German, with the grid template and subscriptions.
+resource "statusdrift_status_page" "custom" {
+  name = "Dienststatus"
+  type = "custom"
+
+  language = "de"
+  template = "grid"
+
+  subscriptions_enabled            = true
+  subscriber_channels              = ["email", "slack", "webhook"]
+  notify_automatic_incidents       = true
+  automatic_incident_delay_minutes = 5
+}

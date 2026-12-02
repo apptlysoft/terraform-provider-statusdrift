@@ -29,6 +29,7 @@ Fetches a single status page by ID, name, or slug.
 - `enabled` (Boolean) Whether the status page is enabled.
 - `hide_powered_by` (Boolean) Whether to hide the powered-by branding.
 - `history_days` (Number) Number of days of history to show.
+- `language` (String) Language of the fixed texts of the public page.
 - `monitor_group_id` (Number) The monitor group ID associated with this status page.
 - `monitor_id` (Number) The monitor ID associated with this status page.
 - `show_announcements` (Boolean) Whether to show announcements.
@@ -37,6 +38,8 @@ Fetches a single status page by ID, name, or slug.
 - `show_overall_status` (Boolean) Whether to show the overall status indicator.
 - `show_response_time` (Boolean) Whether to show response time.
 - `show_uptime` (Boolean) Whether to show uptime percentage.
+- `subscriptions_enabled` (Boolean) Whether visitors can subscribe to updates of the page.
 - `tag_id` (Number) The tag ID associated with this status page.
+- `template` (String) Design template of the public page: classic, minimal, grid or split.
 - `timezone` (String) Timezone for the status page.
 - `type` (String) The type of the status page.

@@ -23,7 +23,9 @@ Fetches a single incident by ID.
 
 - `created_at` (String) When the incident was created.
 - `message` (String) The incident message.
-- `monitor_id` (Number) The ID of the monitor this incident belongs to.
+- `monitor_id` (Number) The ID of the monitor this incident belongs to. Null for an incident reported on a status page.
+- `name` (String) The name of the incident (the title of a status page incident).
 - `priority` (String) The priority of the incident.
 - `resolved` (Boolean) Whether the incident is resolved.
 - `resolved_at` (String) When the incident was resolved.
+- `status_page_id` (Number) The ID of the status page the incident was reported on, about its manual components. Null for a monitor incident.

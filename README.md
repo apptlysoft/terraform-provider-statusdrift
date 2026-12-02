@@ -36,16 +36,19 @@ Generate API keys in the StatusDrift dashboard or manage them with the `statusdr
 
 | Resource | Description |
 |---|---|
-| `statusdrift_monitor` | HTTP, TCP, UDP, PING, DNS, and PUSH monitors |
+| `statusdrift_monitor` | HTTP, TCP, UDP, PING, DNS, PUSH, and page speed monitors |
 | `statusdrift_monitor_group` | Monitor grouping |
 | `statusdrift_tag` | Resource tagging |
 | `statusdrift_notification_channel` | Email, Slack, PagerDuty, and 17 more channel types |
 | `statusdrift_alert` | Alert rules for monitors |
-| `statusdrift_status_page` | Public and private status pages |
+| `statusdrift_status_page` | Public and private status pages, with language, design template and subscription settings |
 | `statusdrift_status_page_section` | Status page sections |
+| `statusdrift_status_page_section_item` | Monitors and manual components in a status page section |
+| `statusdrift_status_page_subscriber` | Status page subscribers (email, webhook, Slack, Teams, Discord) |
+| `statusdrift_status_page_subscriber_sender` | Reply-To and custom From address of subscriber emails |
 | `statusdrift_status_page_announcement` | Status page announcements |
 | `statusdrift_maintenance_window` | Scheduled maintenance windows |
-| `statusdrift_incident` | Manual incident management |
+| `statusdrift_incident` | Manual incidents on monitors and on status page components |
 | `statusdrift_api_key` | API key management with granular permissions |
 | `statusdrift_sla_policy` | SLA policies with uptime targets |
 | `statusdrift_on_call_schedule` | On-call rotation scheduling |
@@ -54,7 +57,7 @@ Generate API keys in the StatusDrift dashboard or manage them with the `statusdr
 
 ## Data Sources
 
-Each resource has a singular data source (lookup by ID or name) and a plural data source (list all). Additional data sources include `statusdrift_locations` for available monitoring regions and `statusdrift_collaborator` / `statusdrift_collaborators` for looking up organization members.
+Each resource has a singular data source (lookup by ID or name) and a plural data source (list all). Additional data sources include `statusdrift_locations` for available monitoring regions, `statusdrift_page_speed_regions` for page speed audit regions, and `statusdrift_collaborator` / `statusdrift_collaborators` for looking up organization members.
 
 ## Development
 

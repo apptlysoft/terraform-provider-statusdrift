@@ -68,6 +68,7 @@ type Monitor struct {
 	DNSServers           []string               `json:"dnsServers"`
 	DNSRecords           []DNSRecordConfig      `json:"dnsRecords"`
 	DNSMonitoringMode    *string                `json:"dnsMonitoringMode"`
+	PageSpeed            *PageSpeed             `json:"pageSpeed"`
 	Status               *string                `json:"status"`
 	CreatedAt            *string                `json:"createdAt"`
 	Extra                map[string]interface{} `json:"-"`
@@ -136,6 +137,54 @@ type MonitorInput struct {
 	DNSServers           []string          `json:"dnsServers,omitempty"`
 	DNSRecords           []DNSRecordConfig `json:"dnsRecords,omitempty"`
 	DNSMonitoringMode    *string           `json:"dnsMonitoringMode,omitempty"`
+	PageSpeed            *PageSpeedInput   `json:"pageSpeed,omitempty"`
+}
+
+// PageSpeed holds the page speed settings of a PAGESPEED monitor.
+type PageSpeed struct {
+	Device              string   `json:"device"`
+	Region              string   `json:"region"`
+	PairID              *string  `json:"pairId"`
+	MinPerformanceScore *int     `json:"minPerformanceScore"`
+	MaxLcpMs            *int     `json:"maxLcpMs"`
+	MaxCls              *float64 `json:"maxCls"`
+	MaxTbtMs            *int     `json:"maxTbtMs"`
+	BreachesToAlert     int      `json:"breachesToAlert"`
+}
+
+// PageSpeedInput is the pageSpeed object of a PAGESPEED monitor request.
+// Thresholds left nil are cleared.
+type PageSpeedInput struct {
+	Device              string   `json:"device"`
+	Region              string   `json:"region"`
+	MinPerformanceScore *int     `json:"minPerformanceScore"`
+	MaxLcpMs            *int     `json:"maxLcpMs"`
+	MaxCls              *float64 `json:"maxCls"`
+	MaxTbtMs            *int     `json:"maxTbtMs"`
+	BreachesToAlert     int      `json:"breachesToAlert"`
+	// PairWithMonitorID is only accepted when creating a monitor.
+	PairWithMonitorID *int `json:"pairWithMonitorId,omitempty"`
+}
+
+// PageSpeedRegion is a region page speed audits can run in.
+type PageSpeedRegion struct {
+	Code string `json:"code"`
+	Name string `json:"name"`
+}
+
+// ListPageSpeedRegions fetches the regions a PAGESPEED monitor can be audited from.
+func (c *Client) ListPageSpeedRegions() ([]PageSpeedRegion, error) {
+	body, err := c.get("/api/v1/pagespeed/regions")
+	if err != nil {
+		return nil, err
+	}
+	var result struct {
+		Regions []PageSpeedRegion `json:"regions"`
+	}
+	if err := json.Unmarshal(body, &result); err != nil {
+		return nil, fmt.Errorf("unmarshaling page speed regions: %w", err)
+	}
+	return result.Regions, nil
 }
 
 func (c *Client) CreateMonitor(input MonitorInput) (*Monitor, error) {

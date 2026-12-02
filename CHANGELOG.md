@@ -1,5 +1,32 @@
 # Changelog
 
+## 1.2.0
+
+FEATURES:
+
+* **Resource `statusdrift_monitor`:** Add the `PAGESPEED` monitor type with the `page_speed` attribute: device, region, optional thresholds (`min_performance_score`, `max_lcp_ms`, `max_cls`, `max_tbt_ms`), `breaches_to_alert`, and `pair_with_monitor_id` to pair a desktop and a mobile monitor of the same page
+* **New Data Source:** `statusdrift_page_speed_regions` lists the regions page speed audits can run in
+* **Resource `statusdrift_status_page`:** Add `language` (10 languages) and `template` (classic, minimal, grid, split)
+* **Resource `statusdrift_status_page`:** Add subscription settings: `subscriptions_enabled`, `subscriber_channels`, `notify_automatic_incidents` and `automatic_incident_delay_minutes`
+* **New Resource:** `statusdrift_status_page_section_item` puts a monitor in a status page section, or adds a manual component (a service with no monitor) with an optional `start_date` and `status`
+* **Resource `statusdrift_incident`:** Add incidents reported on a status page about its manual components (`status_page_id`, `title`, `component` blocks), and `notify_subscribers`
+* **New Resource:** `statusdrift_status_page_subscriber` adds an email, webhook, Slack, Microsoft Teams or Discord subscriber to a status page
+* **New Resource:** `statusdrift_status_page_subscriber_sender` sets the Reply-To and custom From address of subscriber emails, and exposes the DNS records of the From domain
+* **Data Source `statusdrift_status_page`:** Add `language`, `template` and `subscriptions_enabled`
+* **Data Source `statusdrift_incident`:** Add `status_page_id` and `name`
+
+BUG FIXES:
+
+* **Resource `statusdrift_sla_policy`:** `monitor_ids`, `tag_ids` and `group_ids` no longer show a change on every plan when the API returns the IDs in another order than the configuration
+* **Resource `statusdrift_monitor`:** `location_ids` and `tag_ids` keep the configured order in the same way
+* **Resource `statusdrift_maintenance_window`:** A window created with `enabled = false` is now disabled by the same apply, instead of showing a change on the next plan
+* **Resource `statusdrift_on_call_policy`:** Deleting the default policy no longer fails. If other organization-wide policies exist, the oldest one becomes the default, and a warning names it.
+
+NOTES:
+
+* **Resource `statusdrift_incident`:** `monitor_id` is now optional: exactly one of `monitor_id` or `status_page_id` is required. Existing configurations are not affected.
+* **Data Sources `statusdrift_incident`, `statusdrift_incidents`:** `monitor_id` is null for an incident reported on a status page
+
 ## 1.1.0
 
 FEATURES:

@@ -11,6 +11,7 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/types"
 
 	"github.com/apptlysoft/terraform-provider-statusdrift/internal/apiclient"
+	"github.com/apptlysoft/terraform-provider-statusdrift/internal/helpers"
 )
 
 var _ datasource.DataSource = &incidentsDataSource{}
@@ -167,7 +168,7 @@ func (d *incidentsDataSource) Read(ctx context.Context, req datasource.ReadReque
 	for i, inc := range incidents {
 		state.Incidents[i] = incidentModel{
 			ID:        types.Int64Value(int64(inc.ID)),
-			MonitorID: types.Int64Value(int64(inc.MonitorID)),
+			MonitorID: helpers.Int64Value(inc.MonitorID),
 			Resolved:  types.BoolValue(inc.Resolved),
 			CreatedAt: types.StringValue(inc.CreatedAt),
 		}
