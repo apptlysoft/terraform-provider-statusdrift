@@ -1,5 +1,23 @@
 # Changelog
 
+## 1.3.0
+
+FEATURES:
+
+* **Resource `statusdrift_monitor`:** Add the `TCP_CERT` monitor type: it watches the TLS certificate of a mail server or another TCP service, set by `host` and `port` (1-65535)
+* **Resource `statusdrift_monitor`:** Add `cert_expiry_thresholds` to `HTTPS_CERT` and `TCP_CERT` monitors: the days before the certificate expires at which to alert (default 30, 14, 7 and 1)
+* **Resource `statusdrift_monitor`:** Add `confirmation_region` to region monitors: a second region confirms an outage before it is alerted on, and an outage it cannot confirm is recorded as regional without an incident or an alert
+* **Data Source `statusdrift_monitor`:** Add `confirmation_region`, `cert_expiry_thresholds` and `last_check_error`
+
+BUG FIXES:
+
+* **Resource `statusdrift_monitor`:** `url`, `host`, `port` and `dns_hostname` set from a variable or from another resource's attribute are no longer reported as missing by `terraform validate` or `terraform plan`
+
+NOTES:
+
+* **Resource `statusdrift_monitor`:** A monitor whose confirmation region was set outside Terraform (in the app or with provider 1.2.0, which leaves it unchanged) shows a change that removes it, until `confirmation_region` is added to its configuration
+* **Resource `statusdrift_monitor`:** An `HTTPS_CERT` monitor whose expiry alert days were changed outside Terraform shows a change back to the defaults, until `cert_expiry_thresholds` is added to its configuration. Monitors on the defaults show no change
+
 ## 1.2.0
 
 FEATURES:

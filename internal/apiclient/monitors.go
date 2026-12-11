@@ -40,6 +40,7 @@ type Monitor struct {
 	LocationType         string                 `json:"locationType"`
 	LocationIDs          []int                  `json:"locationIds"`
 	Region               *string                `json:"region"`
+	ConfirmationRegion   *string                `json:"confirmationRegion"`
 	URL                  *string                `json:"url"`
 	Host                 *string                `json:"host"`
 	Port                 *int                   `json:"port"`
@@ -48,6 +49,8 @@ type Monitor struct {
 	HTTPContentType      *string                `json:"httpContentType"`
 	MaxRedirects         *int                   `json:"maxRedirects"`
 	AllowInvalidCert     bool                   `json:"allowInvalidCertificate"`
+	CertExpiryThresholds []int                  `json:"certExpiryThresholds"`
+	LastCheckError       *string                `json:"lastCheckError"`
 	CacheBuster          bool                   `json:"cacheBuster"`
 	HTTPAuth             bool                   `json:"httpAuth"`
 	HTTPUsername         *string                `json:"httpUsername"`
@@ -109,6 +112,7 @@ type MonitorInput struct {
 	LocationType         string            `json:"locationType"`
 	LocationIDs          []int             `json:"locationIds,omitempty"`
 	Region               *string           `json:"region,omitempty"`
+	ConfirmationRegion   *string           `json:"confirmationRegion"` // always sent: left out, an update keeps the current one
 	URL                  *string           `json:"url,omitempty"`
 	Host                 *string           `json:"host,omitempty"`
 	Port                 *int              `json:"port,omitempty"`
@@ -117,6 +121,7 @@ type MonitorInput struct {
 	HTTPContentType      *string           `json:"httpContentType,omitempty"`
 	MaxRedirects         *int              `json:"maxRedirects,omitempty"`
 	AllowInvalidCert     bool              `json:"allowInvalidCertificate"`
+	CertExpiryThresholds []int             `json:"certExpiryThresholds,omitempty"` // HTTPS_CERT and TCP_CERT only
 	CacheBuster          bool              `json:"cacheBuster"`
 	HTTPAuth             bool              `json:"httpAuth"`
 	HTTPUsername         *string           `json:"httpUsername,omitempty"`

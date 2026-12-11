@@ -15,6 +15,7 @@ type MonitorModel struct {
 	LocationIDs          types.List   `tfsdk:"location_ids"`
 	LocationNames        types.List   `tfsdk:"location_names"`
 	Region               types.String `tfsdk:"region"`
+	ConfirmationRegion   types.String `tfsdk:"confirmation_region"`
 	URL                  types.String `tfsdk:"url"`
 	Host                 types.String `tfsdk:"host"`
 	Port                 types.Int64  `tfsdk:"port"`
@@ -23,6 +24,7 @@ type MonitorModel struct {
 	HTTPContentType      types.String `tfsdk:"http_content_type"`
 	MaxRedirects         types.Int64  `tfsdk:"max_redirects"`
 	AllowInvalidCert     types.Bool   `tfsdk:"allow_invalid_certificate"`
+	CertExpiryThresholds types.Set    `tfsdk:"cert_expiry_thresholds"`
 	CacheBuster          types.Bool   `tfsdk:"cache_buster"`
 	HTTPAuth             types.Bool   `tfsdk:"http_auth"`
 	HTTPUsername         types.String `tfsdk:"http_username"`

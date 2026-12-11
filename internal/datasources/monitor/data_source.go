@@ -12,6 +12,7 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/types"
 
 	"github.com/apptlysoft/terraform-provider-statusdrift/internal/apiclient"
+	"github.com/apptlysoft/terraform-provider-statusdrift/internal/helpers"
 )
 
 var _ datasource.DataSource = &monitorDataSource{}
@@ -29,6 +30,7 @@ type monitorDataSourceModel struct {
 	LocationType         types.String `tfsdk:"location_type"`
 	LocationIDs          types.List   `tfsdk:"location_ids"`
 	Region               types.String `tfsdk:"region"`
+	ConfirmationRegion   types.String `tfsdk:"confirmation_region"`
 	URL                  types.String `tfsdk:"url"`
 	Host                 types.String `tfsdk:"host"`
 	Port                 types.Int64  `tfsdk:"port"`
@@ -37,6 +39,7 @@ type monitorDataSourceModel struct {
 	HTTPContentType      types.String `tfsdk:"http_content_type"`
 	MaxRedirects         types.Int64  `tfsdk:"max_redirects"`
 	AllowInvalidCert     types.Bool   `tfsdk:"allow_invalid_cert"`
+	CertExpiryThresholds types.List   `tfsdk:"cert_expiry_thresholds"`
 	CacheBuster          types.Bool   `tfsdk:"cache_buster"`
 	HTTPAuth             types.Bool   `tfsdk:"http_auth"`
 	HTTPUsername         types.String `tfsdk:"http_username"`
@@ -53,6 +56,7 @@ type monitorDataSourceModel struct {
 	DNSHostname          types.String `tfsdk:"dns_hostname"`
 	DNSMonitoringMode    types.String `tfsdk:"dns_monitoring_mode"`
 	Status               types.String `tfsdk:"status"`
+	LastCheckError       types.String `tfsdk:"last_check_error"`
 	CreatedAt            types.String `tfsdk:"created_at"`
 }
 
@@ -106,6 +110,10 @@ func (d *monitorDataSource) Schema(_ context.Context, _ datasource.SchemaRequest
 				Description: "Region for region-based location type.",
 				Computed:    true,
 			},
+			"confirmation_region": schema.StringAttribute{
+				Description: "The region that confirms an outage before it is alerted on; null when outages are not confirmed.",
+				Computed:    true,
+			},
 			"url": schema.StringAttribute{
 				Description: "URL to monitor (for HTTP monitors).",
 				Computed:    true,
@@ -137,6 +145,11 @@ func (d *monitorDataSource) Schema(_ context.Context, _ datasource.SchemaRequest
 			"allow_invalid_cert": schema.BoolAttribute{
 				Description: "Whether to allow invalid SSL certificates.",
 				Computed:    true,
+			},
+			"cert_expiry_thresholds": schema.ListAttribute{
+				Description: "HTTPS_CERT and TCP_CERT monitors: the days before the certificate expires at which the monitor alerts, largest first. Null for other monitor types, which alert once, 20 days before expiry.",
+				Computed:    true,
+				ElementType: types.Int64Type,
 			},
 			"cache_buster": schema.BoolAttribute{
 				Description: "Whether to append a cache-busting query parameter.",
@@ -201,6 +214,10 @@ func (d *monitorDataSource) Schema(_ context.Context, _ datasource.SchemaRequest
 			},
 			"status": schema.StringAttribute{
 				Description: "Current status of the monitor.",
+				Computed:    true,
+			},
+			"last_check_error": schema.StringAttribute{
+				Description: "HTTPS_CERT and TCP_CERT monitors: why the last check failed, e.g. an expired or untrusted certificate. Null while the monitor is up, and for other monitor types.",
 				Computed:    true,
 			},
 			"created_at": schema.StringAttribute{
@@ -298,6 +315,15 @@ func (d *monitorDataSource) Read(ctx context.Context, req datasource.ReadRequest
 		state.Region = types.StringValue(*monitor.Region)
 	} else {
 		state.Region = types.StringNull()
+	}
+	state.ConfirmationRegion = helpers.StringValue(monitor.ConfirmationRegion)
+	state.LastCheckError = helpers.StringValue(monitor.LastCheckError)
+	if len(monitor.CertExpiryThresholds) > 0 {
+		thresholds, diags := types.ListValueFrom(ctx, types.Int64Type, monitor.CertExpiryThresholds)
+		resp.Diagnostics.Append(diags...)
+		state.CertExpiryThresholds = thresholds
+	} else {
+		state.CertExpiryThresholds = types.ListNull(types.Int64Type)
 	}
 	if monitor.URL != nil {
 		state.URL = types.StringValue(*monitor.URL)

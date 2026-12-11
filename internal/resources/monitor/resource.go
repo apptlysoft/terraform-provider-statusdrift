@@ -3,12 +3,14 @@ package monitor
 import (
 	"context"
 	"fmt"
+	"sort"
 	"strconv"
 	"strings"
 
 	"github.com/hashicorp/terraform-plugin-framework-validators/float64validator"
 	"github.com/hashicorp/terraform-plugin-framework-validators/int64validator"
 	"github.com/hashicorp/terraform-plugin-framework-validators/listvalidator"
+	"github.com/hashicorp/terraform-plugin-framework-validators/setvalidator"
 	"github.com/hashicorp/terraform-plugin-framework-validators/stringvalidator"
 	"github.com/hashicorp/terraform-plugin-framework/attr"
 	"github.com/hashicorp/terraform-plugin-framework/diag"
@@ -63,7 +65,7 @@ func (r *monitorResource) Schema(_ context.Context, _ resource.SchemaRequest, re
 				Required:    true,
 			},
 			"type": schema.StringAttribute{
-				Description: "The type of monitor. Valid values: HTTPS, HTTP_KEYWORD, HTTPS_CERT, TCP, UDP, PING, PUSH, DNS, PAGESPEED. A PAGESPEED monitor runs Lighthouse audits of a page and needs the page_speed attribute.",
+				Description: "The type of monitor. Valid values: HTTPS, HTTP_KEYWORD, HTTPS_CERT, TCP, TCP_CERT, UDP, PING, PUSH, DNS, PAGESPEED. HTTPS_CERT watches the TLS certificate of a site and TCP_CERT the TLS certificate of a mail server or another TCP service. A PAGESPEED monitor runs Lighthouse audits of a page and needs the page_speed attribute.",
 				Required:    true,
 				PlanModifiers: []planmodifier.String{
 					stringplanmodifier.RequiresReplace(),
@@ -74,6 +76,7 @@ func (r *monitorResource) Schema(_ context.Context, _ resource.SchemaRequest, re
 						"HTTP_KEYWORD",
 						"HTTPS_CERT",
 						"TCP",
+						"TCP_CERT",
 						"UDP",
 						"PING",
 						"PUSH",
@@ -110,8 +113,15 @@ func (r *monitorResource) Schema(_ context.Context, _ resource.SchemaRequest, re
 				ElementType: types.StringType,
 			},
 			"region": schema.StringAttribute{
-				Description: "The region to check from. Required when location_type is 'region'.",
+				Description: "The region to check from, e.g. \"europe\" (see the region of the statusdrift_locations data source). Required when location_type is 'region'.",
 				Optional:    true,
+			},
+			"confirmation_region": schema.StringAttribute{
+				Description: "A second region that confirms an outage before it is alerted on. When the monitor's region reports it down, one location in the confirmation region checks it once: if it is down there too, the incident opens; if it is reached from there, the outage is regional and is recorded without an incident or an alert. If the confirmation check cannot report back, the incident opens as usual. Needs location_type 'region', must differ from region, and the region needs a location that can run the monitor type. Not for PUSH or PAGESPEED monitors. Leave it out to alert without confirmation.",
+				Optional:    true,
+				Validators: []validator.String{
+					stringvalidator.LengthBetween(1, 32),
+				},
 			},
 
 			// HTTP fields
@@ -146,10 +156,23 @@ func (r *monitorResource) Schema(_ context.Context, _ resource.SchemaRequest, re
 				},
 			},
 			"allow_invalid_certificate": schema.BoolAttribute{
-				Description: "Whether to allow invalid SSL certificates.",
+				Description: "Whether to allow invalid SSL certificates. On HTTPS_CERT and TCP_CERT monitors, an invalid certificate then does not fail the check.",
 				Optional:    true,
 				Computed:    true,
 				Default:     booldefault.StaticBool(false),
+			},
+			"cert_expiry_thresholds": schema.SetAttribute{
+				Description: "HTTPS_CERT and TCP_CERT monitors only: the days before the certificate expires at which to alert (1-365 each, at most 10). The incident opens at the largest and is announced again at each of the others. Defaults to [30, 14, 7, 1]. Other monitor types alert once, 20 days before expiry, and leave this null.",
+				Optional:    true,
+				Computed:    true,
+				ElementType: types.Int64Type,
+				Validators: []validator.Set{
+					setvalidator.SizeBetween(1, maxCertExpiryThresholds),
+					setvalidator.ValueInt64sAre(int64validator.Between(1, 365)),
+				},
+				PlanModifiers: []planmodifier.Set{
+					certExpiryThresholdsDefault{},
+				},
 			},
 			"cache_buster": schema.BoolAttribute{
 				Description: "Whether to append a cache-busting query parameter.",
@@ -206,14 +229,14 @@ func (r *monitorResource) Schema(_ context.Context, _ resource.SchemaRequest, re
 
 			// TCP/UDP/PING fields
 			"host": schema.StringAttribute{
-				Description: "The hostname or IP to monitor. Required for TCP, UDP, and PING monitor types.",
+				Description: "The hostname or IP to monitor. Required for TCP, TCP_CERT, UDP, and PING monitor types.",
 				Optional:    true,
 			},
 			"port": schema.Int64Attribute{
-				Description: "The port to monitor (10-65535). Required for TCP and UDP monitor types.",
+				Description: "The port to monitor. Required for TCP and UDP (10-65535) and for TCP_CERT (1-65535, e.g. 465 for SMTPS or 993 for IMAPS) monitor types.",
 				Optional:    true,
 				Validators: []validator.Int64{
-					int64validator.Between(10, 65535),
+					int64validator.Between(1, 65535),
 				},
 			},
 
@@ -459,6 +482,8 @@ func (r *monitorResource) ValidateConfig(ctx context.Context, req resource.Valid
 	}
 
 	// If type is unknown (e.g. a variable), we cannot validate type-specific fields.
+	// Other values that are unknown (variables during validate, attributes of other
+	// resources during plan) are not missing: only null ones are.
 	if data.Type.IsUnknown() {
 		return
 	}
@@ -467,30 +492,36 @@ func (r *monitorResource) ValidateConfig(ctx context.Context, req resource.Valid
 
 	switch monitorType {
 	case "HTTPS", "HTTP_KEYWORD", "HTTPS_CERT":
-		if data.URL.IsNull() || data.URL.IsUnknown() {
+		if data.URL.IsNull() {
 			resp.Diagnostics.AddAttributeError(
 				path.Root("url"),
 				"Missing Required Attribute",
 				fmt.Sprintf("The 'url' attribute is required for monitor type %q.", monitorType),
 			)
 		}
-	case "TCP", "UDP":
-		if data.Host.IsNull() || data.Host.IsUnknown() {
+	case "TCP", "UDP", "TCP_CERT":
+		if data.Host.IsNull() {
 			resp.Diagnostics.AddAttributeError(
 				path.Root("host"),
 				"Missing Required Attribute",
 				fmt.Sprintf("The 'host' attribute is required for monitor type %q.", monitorType),
 			)
 		}
-		if data.Port.IsNull() || data.Port.IsUnknown() {
+		if data.Port.IsNull() {
 			resp.Diagnostics.AddAttributeError(
 				path.Root("port"),
 				"Missing Required Attribute",
 				fmt.Sprintf("The 'port' attribute is required for monitor type %q.", monitorType),
 			)
+		} else if monitorType != "TCP_CERT" && !data.Port.IsUnknown() && data.Port.ValueInt64() < 10 {
+			resp.Diagnostics.AddAttributeError(
+				path.Root("port"),
+				"Invalid Port",
+				fmt.Sprintf("The 'port' of a %s monitor must be between 10 and 65535.", monitorType),
+			)
 		}
 	case "PING":
-		if data.Host.IsNull() || data.Host.IsUnknown() {
+		if data.Host.IsNull() {
 			resp.Diagnostics.AddAttributeError(
 				path.Root("host"),
 				"Missing Required Attribute",
@@ -498,7 +529,7 @@ func (r *monitorResource) ValidateConfig(ctx context.Context, req resource.Valid
 			)
 		}
 	case "DNS":
-		if data.DNSHostname.IsNull() || data.DNSHostname.IsUnknown() {
+		if data.DNSHostname.IsNull() {
 			resp.Diagnostics.AddAttributeError(
 				path.Root("dns_hostname"),
 				"Missing Required Attribute",
@@ -506,7 +537,7 @@ func (r *monitorResource) ValidateConfig(ctx context.Context, req resource.Valid
 			)
 		}
 	case "PAGESPEED":
-		if data.URL.IsNull() || data.URL.IsUnknown() {
+		if data.URL.IsNull() {
 			resp.Diagnostics.AddAttributeError(
 				path.Root("url"),
 				"Missing Required Attribute",
@@ -542,6 +573,16 @@ func (r *monitorResource) ValidateConfig(ctx context.Context, req resource.Valid
 			fmt.Sprintf("The 'page_speed' attribute is only supported for monitor type \"PAGESPEED\", not %q.", monitorType),
 		)
 	}
+
+	if !isCertificateMonitorType(monitorType) && !data.CertExpiryThresholds.IsNull() {
+		resp.Diagnostics.AddAttributeError(
+			path.Root("cert_expiry_thresholds"),
+			"Certificate Expiry Thresholds Not Supported",
+			fmt.Sprintf("The 'cert_expiry_thresholds' attribute is only supported for monitor types \"HTTPS_CERT\" and \"TCP_CERT\", not %q. Other monitors alert once, 20 days before the certificate expires.", monitorType),
+		)
+	}
+
+	validateConfirmationRegion(&data, monitorType, resp)
 
 	// Validate interval values based on type.
 	if !data.Interval.IsNull() && !data.Interval.IsUnknown() {
@@ -662,6 +703,41 @@ func (r *monitorResource) ValidateConfig(ctx context.Context, req resource.Valid
 				}
 			}
 		}
+	}
+}
+
+// validateConfirmationRegion checks a confirmation_region against the rest of the
+// configuration. Whether the region has a location that can run the monitor is
+// left to the API.
+func validateConfirmationRegion(data *MonitorModel, monitorType string, resp *resource.ValidateConfigResponse) {
+	if data.ConfirmationRegion.IsNull() || data.ConfirmationRegion.IsUnknown() {
+		return
+	}
+
+	if locationlessMonitorTypes[monitorType] {
+		resp.Diagnostics.AddAttributeError(
+			path.Root("confirmation_region"),
+			"Confirmation Region Not Supported",
+			fmt.Sprintf("A %s monitor is not checked from locations, so it has no outage to confirm. Remove 'confirmation_region'.", monitorType),
+		)
+		return
+	}
+
+	if !data.LocationType.IsUnknown() && data.LocationType.ValueString() != "region" {
+		resp.Diagnostics.AddAttributeError(
+			path.Root("confirmation_region"),
+			"Confirmation Region Needs a Region",
+			"'confirmation_region' needs location_type \"region\".",
+		)
+		return
+	}
+
+	if !data.Region.IsNull() && !data.Region.IsUnknown() && data.Region.ValueString() == data.ConfirmationRegion.ValueString() {
+		resp.Diagnostics.AddAttributeError(
+			path.Root("confirmation_region"),
+			"Invalid Confirmation Region",
+			"'confirmation_region' must differ from 'region'.",
+		)
 	}
 }
 
@@ -915,6 +991,21 @@ func modelToInput(ctx context.Context, m *MonitorModel, client *apiclient.Client
 	// Region
 	input.Region = helpers.StringPtr(m.Region)
 
+	// ConfirmationRegion: null turns confirmation off
+	input.ConfirmationRegion = helpers.StringPtr(m.ConfirmationRegion)
+
+	// CertExpiryThresholds: largest first, as the API stores them
+	if isCertificateMonitorType(input.Type) && !m.CertExpiryThresholds.IsNull() && !m.CertExpiryThresholds.IsUnknown() {
+		var days []int64
+		diags.Append(m.CertExpiryThresholds.ElementsAs(ctx, &days, false)...)
+		thresholds := make([]int, len(days))
+		for i, v := range days {
+			thresholds[i] = int(v)
+		}
+		sort.Sort(sort.Reverse(sort.IntSlice(thresholds)))
+		input.CertExpiryThresholds = thresholds
+	}
+
 	// URL
 	input.URL = helpers.StringPtr(m.URL)
 
@@ -1123,6 +1214,18 @@ func apiToModel(ctx context.Context, monitor *apiclient.Monitor, m *MonitorModel
 		m.Region = types.StringValue(*monitor.Region)
 	} else {
 		m.Region = types.StringNull()
+	}
+
+	// ConfirmationRegion
+	m.ConfirmationRegion = helpers.StringValue(monitor.ConfirmationRegion)
+
+	// CertExpiryThresholds: set for certificate monitors only
+	if len(monitor.CertExpiryThresholds) > 0 {
+		setVal, d := types.SetValueFrom(ctx, types.Int64Type, monitor.CertExpiryThresholds)
+		diags.Append(d...)
+		m.CertExpiryThresholds = setVal
+	} else {
+		m.CertExpiryThresholds = types.SetNull(types.Int64Type)
 	}
 
 	// URL

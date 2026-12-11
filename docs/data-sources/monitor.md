@@ -24,7 +24,9 @@ Fetches a single monitor by ID or name.
 
 - `allow_invalid_cert` (Boolean) Whether to allow invalid SSL certificates.
 - `cache_buster` (Boolean) Whether to append a cache-busting query parameter.
+- `cert_expiry_thresholds` (List of Number) HTTPS_CERT and TCP_CERT monitors: the days before the certificate expires at which the monitor alerts, largest first. Null for other monitor types, which alert once, 20 days before expiry.
 - `checks_down_to_alert` (Number) Number of consecutive checks that must fail to trigger an alert.
+- `confirmation_region` (String) The region that confirms an outage before it is alerted on; null when outages are not confirmed.
 - `connection_timeout` (Number) Connection timeout in milliseconds.
 - `created_at` (String) Creation timestamp.
 - `dns_hostname` (String) DNS hostname to query.
@@ -40,6 +42,7 @@ Fetches a single monitor by ID or name.
 - `interval` (Number) Check interval in seconds.
 - `keyword` (String) Keyword to search for in the response.
 - `keyword_negation` (Boolean) Whether keyword match is negated.
+- `last_check_error` (String) HTTPS_CERT and TCP_CERT monitors: why the last check failed, e.g. an expired or untrusted certificate. Null while the monitor is up, and for other monitor types.
 - `location_ids` (List of Number) List of location IDs.
 - `location_type` (String) Location type (specific or region).
 - `locations_down_to_alert` (Number) Number of locations that must be down to trigger an alert.
