@@ -108,6 +108,35 @@ resource "statusdrift_monitor" "home_speed_desktop" {
   }
 }
 
+# Browser check: a Playwright script run in headless Chromium.
+# Keep the script in a file next to the configuration: in a heredoc, Terraform
+# reads the ${...} of a JavaScript template literal as its own.
+resource "statusdrift_monitor" "login_flow" {
+  name          = "Login flow"
+  type          = "PLAYWRIGHT"
+  interval      = 15
+  location_type = "locations"
+
+  playwright = {
+    script = file("${path.module}/login.spec.ts")
+    region = "eu-central-1"
+
+    # The Playwright and Node versions the script runs on. Left out, a new
+    # check gets the default runtime and an existing one keeps the one it has.
+    runtime = "2027.02"
+
+    env_vars = {
+      BASE_URL   = "https://app.example.com"
+      LOGIN_USER = "monitoring@example.com"
+    }
+
+    # Read in the script as process.env.LOGIN_PASSWORD
+    secret_env_vars = {
+      LOGIN_PASSWORD = var.login_password
+    }
+  }
+}
+
 # Certificate of a site, with its own expiry alert days.
 resource "statusdrift_monitor" "site_certificate" {
   name          = "example.com certificate"
@@ -148,10 +177,10 @@ resource "statusdrift_monitor" "mail_certificate" {
 
 ### Required
 
-- `interval` (Number) The monitoring interval in minutes. Valid values depend on monitor type: DNS [60,120,180,240,360,480,720,1440], PAGESPEED [60,180,360,720,1440], all other types [0,1,5,10,15,30,60,1440].
-- `location_type` (String) Location selection type. Valid values: locations, region. A PAGESPEED monitor needs "locations" and no location_ids or location_names: it runs in its page_speed region.
+- `interval` (Number) The monitoring interval in minutes. Valid values depend on monitor type: DNS [60,120,180,240,360,480,720,1440], PAGESPEED [60,180,360,720,1440], PLAYWRIGHT [5,10,15,30,60,180,360,720,1440], all other types [0,1,5,10,15,30,60,1440]. The plan sets the shortest interval an organization can use.
+- `location_type` (String) Location selection type. Valid values: locations, region. PAGESPEED and PLAYWRIGHT monitors need "locations" and no location_ids or location_names: they run in their page_speed or playwright region.
 - `name` (String) The name of the monitor.
-- `type` (String) The type of monitor. Valid values: HTTPS, HTTP_KEYWORD, HTTPS_CERT, TCP, TCP_CERT, UDP, PING, PUSH, DNS, PAGESPEED. HTTPS_CERT watches the TLS certificate of a site and TCP_CERT the TLS certificate of a mail server or another TCP service. A PAGESPEED monitor runs Lighthouse audits of a page and needs the page_speed attribute.
+- `type` (String) The type of monitor. Valid values: HTTPS, HTTP_KEYWORD, HTTPS_CERT, TCP, TCP_CERT, UDP, PING, PUSH, DNS, PAGESPEED, PLAYWRIGHT. HTTPS_CERT watches the TLS certificate of a site and TCP_CERT the TLS certificate of a mail server or another TCP service. A PAGESPEED monitor runs Lighthouse audits of a page and needs the page_speed attribute. A PLAYWRIGHT monitor is a browser check: it runs a Playwright script in headless Chromium and needs the playwright attribute.
 
 ### Optional
 
@@ -160,8 +189,8 @@ resource "statusdrift_monitor" "mail_certificate" {
 - `assertion` (Block List) Response body assertion blocks. Only supported for HTTPS and HTTP_KEYWORD monitor types. Maximum 10 per monitor. (see [below for nested schema](#nestedblock--assertion))
 - `cache_buster` (Boolean) Whether to append a cache-busting query parameter.
 - `cert_expiry_thresholds` (Set of Number) HTTPS_CERT and TCP_CERT monitors only: the days before the certificate expires at which to alert (1-365 each, at most 10). The incident opens at the largest and is announced again at each of the others. Defaults to [30, 14, 7, 1]. Other monitor types alert once, 20 days before expiry, and leave this null.
-- `checks_down_to_alert` (Number) Number of consecutive checks that must fail before alerting (1-10). Not used for PAGESPEED monitors: set page_speed.breaches_to_alert instead.
-- `confirmation_region` (String) A second region that confirms an outage before it is alerted on. When the monitor's region reports it down, one location in the confirmation region checks it once: if it is down there too, the incident opens; if it is reached from there, the outage is regional and is recorded without an incident or an alert. If the confirmation check cannot report back, the incident opens as usual. Needs location_type 'region', must differ from region, and the region needs a location that can run the monitor type. Not for PUSH or PAGESPEED monitors. Leave it out to alert without confirmation.
+- `checks_down_to_alert` (Number) Number of consecutive checks that must fail before alerting (1-10). Not used for PAGESPEED monitors: set page_speed.breaches_to_alert instead. Not used for PLAYWRIGHT monitors either: a failed run is tried again from another region, and the check alerts when that fails too.
+- `confirmation_region` (String) A second region that confirms an outage before it is alerted on. When the monitor's region reports it down, one location in the confirmation region checks it once: if it is down there too, the incident opens; if it is reached from there, the outage is regional and is recorded without an incident or an alert. If the confirmation check cannot report back, the incident opens as usual. Needs location_type 'region', must differ from region, and the region needs a location that can run the monitor type. Not for PUSH, PAGESPEED or PLAYWRIGHT monitors. Leave it out to alert without confirmation.
 - `connection_timeout` (Number) Connection timeout in seconds (1-45).
 - `dns_hostname` (String) The hostname to perform DNS lookup on. Required for DNS monitor type.
 - `dns_monitoring_mode` (String) DNS monitoring mode. Valid values: discovery, manual.
@@ -179,10 +208,11 @@ resource "statusdrift_monitor" "mail_certificate" {
 - `keyword_negation` (Boolean) Whether to negate the keyword check (alert when keyword IS found).
 - `location_ids` (List of Number) List of location IDs to check from. Use this or location_names when location_type is 'locations'.
 - `location_names` (List of String) List of location keys to check from (e.g. "us-nyc-1", "eu-west-1"). Resolved to IDs via the API. Use this or location_ids when location_type is 'locations'.
-- `locations_down_to_alert` (Number) Number of locations that must be down before alerting (1-10).
+- `locations_down_to_alert` (Number) Number of locations that must be down before alerting (1-10). Not used for PLAYWRIGHT monitors.
 - `max_redirects` (Number) Maximum number of redirects to follow (0-20).
 - `monitor_group_id` (Number) The monitor group ID this monitor belongs to.
 - `page_speed` (Attributes) Page speed settings. Required for PAGESPEED monitors, not allowed for other types. Thresholds are optional; an audit that breaks any of them counts as a breach. (see [below for nested schema](#nestedatt--page_speed))
+- `playwright` (Attributes) Browser check settings. Required for PLAYWRIGHT monitors, not allowed for other types. The check runs one Playwright script in headless Chromium, in one region. A failed run is tried once more from the closest other region before the check counts as failed. (see [below for nested schema](#nestedatt--playwright))
 - `port` (Number) The port to monitor. Required for TCP and UDP (10-65535) and for TCP_CERT (1-65535, e.g. 465 for SMTPS or 993 for IMAPS) monitor types.
 - `region` (String) The region to check from, e.g. "europe" (see the region of the statusdrift_locations data source). Required when location_type is 'region'.
 - `rw_timeout` (Number) Read/write timeout in seconds (1-45).
@@ -242,3 +272,18 @@ Optional:
 - `max_tbt_ms` (Number) Breach when Total Blocking Time, in milliseconds, is above this (0-60000).
 - `min_performance_score` (Number) Breach when the Lighthouse performance score is below this (1-100).
 - `pair_with_monitor_id` (Number) The ID of an existing, unpaired page speed monitor of the other device and the same page. The two become a desktop and mobile pair. Only used when the monitor is created; changing it to another monitor replaces this one.
+
+
+<a id="nestedatt--playwright"></a>
+### Nested Schema for `playwright`
+
+Required:
+
+- `region` (String) The region the check runs in, e.g. "eu-central-1". See the statusdrift_playwright_regions data source.
+- `script` (String) One @playwright/test spec, TypeScript or JavaScript, at most 64 KB, e.g. file("${path.module}/checkout.spec.ts"). It may import @playwright/test, otpauth, axios, jsonwebtoken and @faker-js/faker. The whole run has 120 seconds.
+
+Optional:
+
+- `env_vars` (Map of String) Environment variables of the script, read as process.env.NAME. Names have letters, digits and underscores. At most 50 variables, env_vars and secret_env_vars together, each value at most 4096 characters.
+- `runtime` (String) The runtime the script runs on: a pinned set of Playwright and Node versions, e.g. "2027.02". See the statusdrift_playwright_regions data source. Leave it out to give a new check the default runtime and to keep an existing check on the runtime it has. A deprecated runtime can be chosen until its end of life; after that the check moves to the default runtime, and a configuration that still names the retired one has to be changed.
+- `secret_env_vars` (Map of String, Sensitive) Environment variables of the script that are secret, such as a password: the API never returns their values and masks them in errors, output and the stored report. Terraform keeps the values in its state, and cannot see a value that was changed outside Terraform.

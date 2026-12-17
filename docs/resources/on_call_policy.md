@@ -43,7 +43,7 @@ resource "statusdrift_on_call_policy" "default" {
 ### Optional
 
 - `enabled` (Boolean) Whether the on-call policy is active.
-- `is_default` (Boolean) Whether this is the default organization on-call policy. Only one policy can be default. Only applies to org_default scope.
+- `is_default` (Boolean) Whether this is the default organization on-call policy. Only one policy can be default. Only applies to org_default scope. Set it to true to make the policy the default. Left out, it tells what the API has: the first org_default policy of an organization is made the default, and stays it until another policy is. A default policy cannot be unset: set is_default = true on the policy that should take over.
 - `monitor_group_id` (Number) Monitor group ID. Required when scope_type is monitor_group.
 - `scope_type` (String) Policy scope: org_default (organization-wide) or monitor_group (group-specific).
 - `step` (Block List) Escalation steps, ordered by position. Steps are executed in order. (see [below for nested schema](#nestedblock--step))

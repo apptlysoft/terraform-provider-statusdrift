@@ -1,5 +1,24 @@
 # Changelog
 
+## 1.4.0
+
+FEATURES:
+
+* **Resource `statusdrift_monitor`:** Add the `PLAYWRIGHT` monitor type, a browser check, with the `playwright` attribute: the Playwright `script` that runs in headless Chromium, the `region` it runs in, the `runtime` it runs on (the pinned Playwright and Node versions; the default one when left out), and the script's environment variables in `env_vars` and `secret_env_vars`
+* **Data Source `statusdrift_monitor`:** Add `playwright` (the script, region, retry region, runtime and its end of life, plain environment variables and the names of the secret ones) and `page_speed` (device, region, thresholds, `breaches_to_alert` and `pair_id`)
+* **New Data Source:** `statusdrift_playwright_regions` lists the regions browser checks can run in, each with the region a failed run is tried again from, the runtimes a check can run on, and the intervals a check can have
+
+BUG FIXES:
+
+* **Resource `statusdrift_on_call_policy`:** Fix "Provider produced inconsistent result after apply" on `is_default` when a policy is created in an organization with no default on-call policy. The API makes the first `org_default` policy the default; `is_default` now tells what the API has when it is left out, instead of defaulting to `false`. Setting `is_default = false` on the default policy is an error that says to set it on another policy, as the default cannot be unset
+* **Resource `statusdrift_monitor`:** A browser check saved in the app no longer shows `url`, `host`, `port`, `rw_timeout` and `connection_timeout` as changed: they are not settings of a browser check
+
+NOTES:
+
+* **Resource `statusdrift_monitor`:** The API never returns the value of a secret environment variable. A value in `secret_env_vars` that was changed outside Terraform is not seen, and a secret added outside Terraform shows as a change until it is set in the configuration or removed by an apply
+* **Resource `statusdrift_monitor`:** StatusDrift pauses a browser check whose script times out five runs in a row without ever having passed. The paused monitor shows as `enabled` changing back to `true`, and the next apply starts it again
+* **Resource `statusdrift_monitor`:** A browser check stays on its runtime until `playwright.runtime` changes it. A deprecated runtime runs until its end of life (`runtime_end_of_life` of the `statusdrift_monitor` data source); after that StatusDrift moves the check to the default runtime, and a configuration that still names the retired runtime has to be changed, as the API no longer accepts it
+
 ## 1.3.0
 
 FEATURES:

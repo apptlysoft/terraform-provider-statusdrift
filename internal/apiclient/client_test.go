@@ -316,6 +316,76 @@ func TestMonitorWithoutPageSpeedSendsNoPageSpeed(t *testing.T) {
 	}
 }
 
+func TestPlaywrightMonitor(t *testing.T) {
+	client, requests := fakeAPI(t, 201, `{"id":"43","type":"PLAYWRIGHT","playwright":{"region":"eu-central-1","retryRegion":"eu-west-2","runtime":"2027.01","runtimeEndOfLife":"2027-04-30","script":"import '@playwright/test'","envVars":[{"name":"BASE_URL","value":"https://example.com","secret":false},{"name":"LOGIN_PASSWORD","value":null,"secret":true}],"nextRunAt":"2026-12-17T10:00:00+00:00","consecutiveTimeouts":0,"maxConsecutiveTimeouts":5,"pausedForTimeoutsAt":null,"latestRun":null}}`)
+
+	monitor, err := client.CreateMonitor(MonitorInput{
+		Type: "PLAYWRIGHT",
+		Playwright: &PlaywrightInput{
+			Script:  "import '@playwright/test'",
+			Region:  "eu-central-1",
+			Runtime: "2027.01",
+			EnvVars: []PlaywrightEnvVarInput{
+				{Name: "BASE_URL", Value: "https://example.com"},
+				{Name: "LOGIN_PASSWORD", Value: "hunter2", Secret: true},
+			},
+		},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	playwright, _ := (*requests)[0].Body["playwright"].(map[string]any)
+	envVars, _ := playwright["envVars"].([]any)
+	if playwright["script"] != "import '@playwright/test'" || playwright["region"] != "eu-central-1" || playwright["runtime"] != "2027.01" || len(envVars) != 2 {
+		t.Fatalf("unexpected playwright request: %#v", playwright)
+	}
+	secret, _ := envVars[1].(map[string]any)
+	if secret["name"] != "LOGIN_PASSWORD" || secret["value"] != "hunter2" || secret["secret"] != true {
+		t.Errorf("unexpected secret variable: %#v", secret)
+	}
+
+	pw := monitor.Playwright
+	if pw == nil || pw.Region != "eu-central-1" || pw.RetryRegion != "eu-west-2" || pw.Script == nil || len(pw.EnvVars) != 2 {
+		t.Fatalf("unexpected browser check settings: %+v", pw)
+	}
+	if pw.Runtime != "2027.01" || pw.RuntimeEndOfLife == nil || *pw.RuntimeEndOfLife != "2027-04-30" {
+		t.Errorf("unexpected runtime: %q, end of life %v", pw.Runtime, pw.RuntimeEndOfLife)
+	}
+	// The value of a secret is never returned.
+	if pw.EnvVars[0].Value == nil || *pw.EnvVars[0].Value != "https://example.com" || !pw.EnvVars[1].Secret || pw.EnvVars[1].Value != nil {
+		t.Errorf("unexpected variables: %+v", pw.EnvVars)
+	}
+}
+
+func TestListPlaywrightRegions(t *testing.T) {
+	client, requests := fakeAPI(t, 200, `{"regions":[{"code":"eu-central-1","name":"Frankfurt, DE","retryRegion":"eu-west-2"},{"code":"us-east-1","name":"N. Virginia, US","retryRegion":"us-west-1"}],"runtime":"2027.02","runtimes":[{"id":"2027.02","playwright":"1.66.0","node":"26","status":"current","deprecatedAt":null,"endOfLife":null,"default":true},{"id":"2027.01","playwright":"1.66.0","node":"22","status":"deprecated","deprecatedAt":"2026-12-17","endOfLife":"2027-04-30","default":false}],"intervals":[5,10,15,30,60,180,360,720,1440],"maxScriptBytes":65536,"maxEnvVars":50,"traceViewer":true}`)
+
+	result, err := client.ListPlaywrightRegions()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if (*requests)[0].Path != "/api/v1/playwright/regions" {
+		t.Errorf("unexpected path: %s", (*requests)[0].Path)
+	}
+	if len(result.Regions) != 2 || result.Regions[0].Code != "eu-central-1" || result.Regions[0].RetryRegion != "eu-west-2" {
+		t.Errorf("unexpected regions: %+v", result.Regions)
+	}
+	if result.Runtime != "2027.02" || len(result.Intervals) != 9 || result.Intervals[0] != 5 {
+		t.Errorf("unexpected runtime or intervals: %+v", result)
+	}
+	if len(result.Runtimes) != 2 {
+		t.Fatalf("unexpected runtimes: %+v", result.Runtimes)
+	}
+	newest, oldest := result.Runtimes[0], result.Runtimes[1]
+	if newest.ID != "2027.02" || newest.Node != "26" || newest.Status != "current" || !newest.Default || newest.EndOfLife != nil {
+		t.Errorf("unexpected newest runtime: %+v", newest)
+	}
+	if oldest.ID != "2027.01" || oldest.Status != "deprecated" || oldest.Default || oldest.DeprecatedAt == nil || oldest.EndOfLife == nil || *oldest.EndOfLife != "2027-04-30" {
+		t.Errorf("unexpected deprecated runtime: %+v", oldest)
+	}
+}
+
 func TestListPageSpeedRegions(t *testing.T) {
 	client, _ := fakeAPI(t, 200, `{"regions":[{"code":"eu-central-1","name":"Frankfurt, DE"},{"code":"us-east-1","name":"N. Virginia, US"}]}`)
 

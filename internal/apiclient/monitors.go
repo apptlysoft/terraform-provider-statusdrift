@@ -72,6 +72,7 @@ type Monitor struct {
 	DNSRecords           []DNSRecordConfig      `json:"dnsRecords"`
 	DNSMonitoringMode    *string                `json:"dnsMonitoringMode"`
 	PageSpeed            *PageSpeed             `json:"pageSpeed"`
+	Playwright           *Playwright            `json:"playwright"`
 	Status               *string                `json:"status"`
 	CreatedAt            *string                `json:"createdAt"`
 	Extra                map[string]interface{} `json:"-"`
@@ -143,6 +144,7 @@ type MonitorInput struct {
 	DNSRecords           []DNSRecordConfig `json:"dnsRecords,omitempty"`
 	DNSMonitoringMode    *string           `json:"dnsMonitoringMode,omitempty"`
 	PageSpeed            *PageSpeedInput   `json:"pageSpeed,omitempty"`
+	Playwright           *PlaywrightInput  `json:"playwright,omitempty"`
 }
 
 // PageSpeed holds the page speed settings of a PAGESPEED monitor.
@@ -190,6 +192,93 @@ func (c *Client) ListPageSpeedRegions() ([]PageSpeedRegion, error) {
 		return nil, fmt.Errorf("unmarshaling page speed regions: %w", err)
 	}
 	return result.Regions, nil
+}
+
+// Playwright holds the browser check settings of a PLAYWRIGHT monitor.
+type Playwright struct {
+	Region      string `json:"region"`
+	RetryRegion string `json:"retryRegion"`
+	// Runtime is the runtime the next run uses.
+	Runtime string `json:"runtime"`
+	// RuntimeEndOfLife is the last day (YYYY-MM-DD) a deprecated runtime runs.
+	RuntimeEndOfLife *string `json:"runtimeEndOfLife"`
+	// Script is only returned to those who may edit the monitor.
+	Script  *string            `json:"script"`
+	EnvVars []PlaywrightEnvVar `json:"envVars"`
+}
+
+// PlaywrightEnvVar is an environment variable of a browser check script.
+type PlaywrightEnvVar struct {
+	Name string `json:"name"`
+	// Value is never returned for a secret, and for a plain variable only to
+	// those who may edit the monitor.
+	Value  *string `json:"value"`
+	Secret bool    `json:"secret"`
+}
+
+// PlaywrightInput is the playwright object of a PLAYWRIGHT monitor request.
+type PlaywrightInput struct {
+	Script string `json:"script"`
+	Region string `json:"region"`
+	// Runtime is left out to give a new check the default runtime and to
+	// leave an existing check on the one it has.
+	Runtime string `json:"runtime,omitempty"`
+	// EnvVars replaces the stored list, so it is always sent.
+	EnvVars []PlaywrightEnvVarInput `json:"envVars"`
+}
+
+// PlaywrightEnvVarInput is an environment variable in a PLAYWRIGHT monitor request.
+type PlaywrightEnvVarInput struct {
+	Name   string `json:"name"`
+	Value  string `json:"value"`
+	Secret bool   `json:"secret"`
+}
+
+// PlaywrightRegion is a region browser checks can run in.
+type PlaywrightRegion struct {
+	Code string `json:"code"`
+	Name string `json:"name"`
+	// RetryRegion is where a failed run is tried again before it counts.
+	RetryRegion string `json:"retryRegion"`
+}
+
+// PlaywrightRuntime is a pinned set of Playwright and Node versions a browser
+// check can run on.
+type PlaywrightRuntime struct {
+	ID         string `json:"id"`
+	Playwright string `json:"playwright"`
+	Node       string `json:"node"`
+	// Status is "current" or "deprecated".
+	Status string `json:"status"`
+	// DeprecatedAt and EndOfLife are days (YYYY-MM-DD). A deprecated runtime
+	// runs, and can be chosen, through its end of life.
+	DeprecatedAt *string `json:"deprecatedAt"`
+	EndOfLife    *string `json:"endOfLife"`
+	Default      bool    `json:"default"`
+}
+
+// PlaywrightRegions is what the API tells about running browser checks.
+type PlaywrightRegions struct {
+	Regions []PlaywrightRegion `json:"regions"`
+	// Runtime is the default runtime: the one a new check gets.
+	Runtime string `json:"runtime"`
+	// Runtimes are the runtimes a check can run on, newest first.
+	Runtimes []PlaywrightRuntime `json:"runtimes"`
+	// Intervals are the run intervals in minutes; the plan sets the minimum.
+	Intervals []int `json:"intervals"`
+}
+
+// ListPlaywrightRegions fetches the regions a PLAYWRIGHT monitor can run in.
+func (c *Client) ListPlaywrightRegions() (*PlaywrightRegions, error) {
+	body, err := c.get("/api/v1/playwright/regions")
+	if err != nil {
+		return nil, err
+	}
+	var result PlaywrightRegions
+	if err := json.Unmarshal(body, &result); err != nil {
+		return nil, fmt.Errorf("unmarshaling browser check regions: %w", err)
+	}
+	return &result, nil
 }
 
 func (c *Client) CreateMonitor(input MonitorInput) (*Monitor, error) {

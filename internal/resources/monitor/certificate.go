@@ -17,7 +17,7 @@ var defaultCertExpiryThresholds = []int64{30, 14, 7, 1}
 
 // locationlessMonitorTypes are not checked from locations, so they have no
 // outage a confirmation region could confirm.
-var locationlessMonitorTypes = map[string]bool{"PUSH": true, "PAGESPEED": true}
+var locationlessMonitorTypes = map[string]bool{"PUSH": true, "PAGESPEED": true, "PLAYWRIGHT": true}
 
 // isCertificateMonitorType reports whether monitors of the type watch a TLS
 // certificate and alert at their own expiry thresholds.

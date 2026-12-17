@@ -228,7 +228,7 @@ Generate API keys in the StatusDrift dashboard or manage them with the `statusdr
 
 | Resource | Description |
 |---|---|
-| `statusdrift_monitor` | HTTP, TCP, UDP, PING, DNS, PUSH, page speed and TLS certificate (HTTPS and TCP) monitors, with outages confirmed from a second region |
+| `statusdrift_monitor` | HTTP, TCP, UDP, PING, DNS, PUSH, page speed, browser check (Playwright) and TLS certificate (HTTPS and TCP) monitors, with outages confirmed from a second region |
 | `statusdrift_monitor_group` | Monitor grouping |
 | `statusdrift_tag` | Resource tagging |
 | `statusdrift_notification_channel` | Email, Slack, PagerDuty, and 17 more channel types |
@@ -249,7 +249,7 @@ Generate API keys in the StatusDrift dashboard or manage them with the `statusdr
 
 ## Data Sources
 
-Each resource has a singular data source (lookup by ID or name) and a plural data source (list all). Additional data sources include `statusdrift_locations` for available monitoring regions, `statusdrift_page_speed_regions` for page speed audit regions, and `statusdrift_collaborator` / `statusdrift_collaborators` for looking up organization members.
+Each resource has a singular data source (lookup by ID or name) and a plural data source (list all). Additional data sources include `statusdrift_locations` for available monitoring regions, `statusdrift_page_speed_regions` for page speed audit regions, `statusdrift_playwright_regions` for browser check regions, and `statusdrift_collaborator` / `statusdrift_collaborators` for looking up organization members.
 
 ## Development
 

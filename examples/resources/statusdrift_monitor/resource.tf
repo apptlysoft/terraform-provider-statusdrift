@@ -93,6 +93,35 @@ resource "statusdrift_monitor" "home_speed_desktop" {
   }
 }
 
+# Browser check: a Playwright script run in headless Chromium.
+# Keep the script in a file next to the configuration: in a heredoc, Terraform
+# reads the ${...} of a JavaScript template literal as its own.
+resource "statusdrift_monitor" "login_flow" {
+  name          = "Login flow"
+  type          = "PLAYWRIGHT"
+  interval      = 15
+  location_type = "locations"
+
+  playwright = {
+    script = file("${path.module}/login.spec.ts")
+    region = "eu-central-1"
+
+    # The Playwright and Node versions the script runs on. Left out, a new
+    # check gets the default runtime and an existing one keeps the one it has.
+    runtime = "2027.02"
+
+    env_vars = {
+      BASE_URL   = "https://app.example.com"
+      LOGIN_USER = "monitoring@example.com"
+    }
+
+    # Read in the script as process.env.LOGIN_PASSWORD
+    secret_env_vars = {
+      LOGIN_PASSWORD = var.login_password
+    }
+  }
+}
+
 # Certificate of a site, with its own expiry alert days.
 resource "statusdrift_monitor" "site_certificate" {
   name          = "example.com certificate"

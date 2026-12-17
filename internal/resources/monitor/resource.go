@@ -65,7 +65,7 @@ func (r *monitorResource) Schema(_ context.Context, _ resource.SchemaRequest, re
 				Required:    true,
 			},
 			"type": schema.StringAttribute{
-				Description: "The type of monitor. Valid values: HTTPS, HTTP_KEYWORD, HTTPS_CERT, TCP, TCP_CERT, UDP, PING, PUSH, DNS, PAGESPEED. HTTPS_CERT watches the TLS certificate of a site and TCP_CERT the TLS certificate of a mail server or another TCP service. A PAGESPEED monitor runs Lighthouse audits of a page and needs the page_speed attribute.",
+				Description: "The type of monitor. Valid values: HTTPS, HTTP_KEYWORD, HTTPS_CERT, TCP, TCP_CERT, UDP, PING, PUSH, DNS, PAGESPEED, PLAYWRIGHT. HTTPS_CERT watches the TLS certificate of a site and TCP_CERT the TLS certificate of a mail server or another TCP service. A PAGESPEED monitor runs Lighthouse audits of a page and needs the page_speed attribute. A PLAYWRIGHT monitor is a browser check: it runs a Playwright script in headless Chromium and needs the playwright attribute.",
 				Required:    true,
 				PlanModifiers: []planmodifier.String{
 					stringplanmodifier.RequiresReplace(),
@@ -82,11 +82,12 @@ func (r *monitorResource) Schema(_ context.Context, _ resource.SchemaRequest, re
 						"PUSH",
 						"DNS",
 						"PAGESPEED",
+						"PLAYWRIGHT",
 					),
 				},
 			},
 			"interval": schema.Int64Attribute{
-				Description: "The monitoring interval in minutes. Valid values depend on monitor type: DNS [60,120,180,240,360,480,720,1440], PAGESPEED [60,180,360,720,1440], all other types [0,1,5,10,15,30,60,1440].",
+				Description: "The monitoring interval in minutes. Valid values depend on monitor type: DNS [60,120,180,240,360,480,720,1440], PAGESPEED [60,180,360,720,1440], PLAYWRIGHT [5,10,15,30,60,180,360,720,1440], all other types [0,1,5,10,15,30,60,1440]. The plan sets the shortest interval an organization can use.",
 				Required:    true,
 			},
 			"enabled": schema.BoolAttribute{
@@ -96,7 +97,7 @@ func (r *monitorResource) Schema(_ context.Context, _ resource.SchemaRequest, re
 				Default:     booldefault.StaticBool(true),
 			},
 			"location_type": schema.StringAttribute{
-				Description: "Location selection type. Valid values: locations, region. A PAGESPEED monitor needs \"locations\" and no location_ids or location_names: it runs in its page_speed region.",
+				Description: "Location selection type. Valid values: locations, region. PAGESPEED and PLAYWRIGHT monitors need \"locations\" and no location_ids or location_names: they run in their page_speed or playwright region.",
 				Required:    true,
 				Validators: []validator.String{
 					stringvalidator.OneOf("locations", "region"),
@@ -117,7 +118,7 @@ func (r *monitorResource) Schema(_ context.Context, _ resource.SchemaRequest, re
 				Optional:    true,
 			},
 			"confirmation_region": schema.StringAttribute{
-				Description: "A second region that confirms an outage before it is alerted on. When the monitor's region reports it down, one location in the confirmation region checks it once: if it is down there too, the incident opens; if it is reached from there, the outage is regional and is recorded without an incident or an alert. If the confirmation check cannot report back, the incident opens as usual. Needs location_type 'region', must differ from region, and the region needs a location that can run the monitor type. Not for PUSH or PAGESPEED monitors. Leave it out to alert without confirmation.",
+				Description: "A second region that confirms an outage before it is alerted on. When the monitor's region reports it down, one location in the confirmation region checks it once: if it is down there too, the incident opens; if it is reached from there, the outage is regional and is recorded without an incident or an alert. If the confirmation check cannot report back, the incident opens as usual. Needs location_type 'region', must differ from region, and the region needs a location that can run the monitor type. Not for PUSH, PAGESPEED or PLAYWRIGHT monitors. Leave it out to alert without confirmation.",
 				Optional:    true,
 				Validators: []validator.String{
 					stringvalidator.LengthBetween(1, 32),
@@ -274,7 +275,7 @@ func (r *monitorResource) Schema(_ context.Context, _ resource.SchemaRequest, re
 
 			// Alert thresholds
 			"locations_down_to_alert": schema.Int64Attribute{
-				Description: "Number of locations that must be down before alerting (1-10).",
+				Description: "Number of locations that must be down before alerting (1-10). Not used for PLAYWRIGHT monitors.",
 				Optional:    true,
 				Computed:    true,
 				Default:     int64default.StaticInt64(1),
@@ -283,7 +284,7 @@ func (r *monitorResource) Schema(_ context.Context, _ resource.SchemaRequest, re
 				},
 			},
 			"checks_down_to_alert": schema.Int64Attribute{
-				Description: "Number of consecutive checks that must fail before alerting (1-10). Not used for PAGESPEED monitors: set page_speed.breaches_to_alert instead.",
+				Description: "Number of consecutive checks that must fail before alerting (1-10). Not used for PAGESPEED monitors: set page_speed.breaches_to_alert instead. Not used for PLAYWRIGHT monitors either: a failed run is tried again from another region, and the check alerts when that fails too.",
 				Optional:    true,
 				Computed:    true,
 				Default:     int64default.StaticInt64(1),
@@ -370,6 +371,41 @@ func (r *monitorResource) Schema(_ context.Context, _ resource.SchemaRequest, re
 								"Changing the monitor to pair with replaces the monitor.",
 							),
 						},
+					},
+				},
+			},
+
+			// PLAYWRIGHT settings
+			"playwright": schema.SingleNestedAttribute{
+				Description: "Browser check settings. Required for PLAYWRIGHT monitors, not allowed for other types. The check runs one Playwright script in headless Chromium, in one region. A failed run is tried once more from the closest other region before the check counts as failed.",
+				Optional:    true,
+				Attributes: map[string]schema.Attribute{
+					"script": schema.StringAttribute{
+						Description: "One @playwright/test spec, TypeScript or JavaScript, at most 64 KB, e.g. file(\"${path.module}/checkout.spec.ts\"). It may import @playwright/test, otpauth, axios, jsonwebtoken and @faker-js/faker. The whole run has 120 seconds.",
+						Required:    true,
+					},
+					"region": schema.StringAttribute{
+						Description: "The region the check runs in, e.g. \"eu-central-1\". See the statusdrift_playwright_regions data source.",
+						Required:    true,
+					},
+					"runtime": schema.StringAttribute{
+						Description: "The runtime the script runs on: a pinned set of Playwright and Node versions, e.g. \"2027.02\". See the statusdrift_playwright_regions data source. Leave it out to give a new check the default runtime and to keep an existing check on the runtime it has. A deprecated runtime can be chosen until its end of life; after that the check moves to the default runtime, and a configuration that still names the retired one has to be changed.",
+						Optional:    true,
+						Computed:    true,
+						PlanModifiers: []planmodifier.String{
+							stringplanmodifier.UseStateForUnknown(),
+						},
+					},
+					"env_vars": schema.MapAttribute{
+						Description: "Environment variables of the script, read as process.env.NAME. Names have letters, digits and underscores. At most 50 variables, env_vars and secret_env_vars together, each value at most 4096 characters.",
+						Optional:    true,
+						ElementType: types.StringType,
+					},
+					"secret_env_vars": schema.MapAttribute{
+						Description: "Environment variables of the script that are secret, such as a password: the API never returns their values and masks them in errors, output and the stored report. Terraform keeps the values in its state, and cannot see a value that was changed outside Terraform.",
+						Optional:    true,
+						Sensitive:   true,
+						ElementType: types.StringType,
 					},
 				},
 			},
@@ -551,17 +587,22 @@ func (r *monitorResource) ValidateConfig(ctx context.Context, req resource.Valid
 				"The 'page_speed' attribute is required for monitor type \"PAGESPEED\".",
 			)
 		}
+	}
+
+	// PAGESPEED and PLAYWRIGHT monitors run in the region of their own settings
+	settingsAttr, ownRegion := ownRegionMonitorTypes[monitorType]
+	if ownRegion {
 		if !data.LocationType.IsNull() && !data.LocationType.IsUnknown() && data.LocationType.ValueString() != "locations" {
 			resp.Diagnostics.AddAttributeError(
 				path.Root("location_type"),
 				"Invalid Location Type",
-				"A PAGESPEED monitor needs location_type \"locations\". It runs in its page_speed region.",
+				fmt.Sprintf("A %s monitor needs location_type \"locations\". It runs in its %s region.", monitorType, settingsAttr),
 			)
 		}
 		if !data.LocationIDs.IsNull() || !data.LocationNames.IsNull() {
 			resp.Diagnostics.AddError(
 				"Locations Not Supported",
-				"A PAGESPEED monitor runs in its page_speed region. Remove 'location_ids' and 'location_names'.",
+				fmt.Sprintf("A %s monitor runs in its %s region. Remove 'location_ids' and 'location_names'.", monitorType, settingsAttr),
 			)
 		}
 	}
@@ -573,6 +614,8 @@ func (r *monitorResource) ValidateConfig(ctx context.Context, req resource.Valid
 			fmt.Sprintf("The 'page_speed' attribute is only supported for monitor type \"PAGESPEED\", not %q.", monitorType),
 		)
 	}
+
+	validatePlaywright(ctx, &data, monitorType, &resp.Diagnostics)
 
 	if !isCertificateMonitorType(monitorType) && !data.CertExpiryThresholds.IsNull() {
 		resp.Diagnostics.AddAttributeError(
@@ -596,6 +639,14 @@ func (r *monitorResource) ValidateConfig(ctx context.Context, req resource.Valid
 					"PAGESPEED monitors support intervals: 60, 180, 360, 720, 1440.",
 				)
 			}
+		} else if monitorType == "PLAYWRIGHT" {
+			if !playwrightIntervals[interval] {
+				resp.Diagnostics.AddAttributeError(
+					path.Root("interval"),
+					"Invalid Interval for PLAYWRIGHT Monitor",
+					"PLAYWRIGHT monitors support intervals: 5, 10, 15, 30, 60, 180, 360, 720, 1440.",
+				)
+			}
 		} else if monitorType == "DNS" {
 			validDNSIntervals := map[int64]bool{60: true, 120: true, 180: true, 240: true, 360: true, 480: true, 720: true, 1440: true}
 			if !validDNSIntervals[interval] {
@@ -611,7 +662,7 @@ func (r *monitorResource) ValidateConfig(ctx context.Context, req resource.Valid
 				resp.Diagnostics.AddAttributeError(
 					path.Root("interval"),
 					"Invalid Interval",
-					"Monitors other than DNS and PAGESPEED support intervals: 0, 1, 5, 10, 15, 30, 60, 1440.",
+					"Monitors other than DNS, PAGESPEED and PLAYWRIGHT support intervals: 0, 1, 5, 10, 15, 30, 60, 1440.",
 				)
 			}
 		}
@@ -631,7 +682,7 @@ func (r *monitorResource) ValidateConfig(ctx context.Context, req resource.Valid
 	// Skip if either value is unknown (e.g. from a variable) — will be validated at plan/apply time
 	idsUnknown := data.LocationIDs.IsUnknown()
 	namesUnknown := data.LocationNames.IsUnknown()
-	if monitorType != "PAGESPEED" && !data.LocationType.IsUnknown() && data.LocationType.ValueString() == "locations" && !idsSet && !namesSet && !idsUnknown && !namesUnknown {
+	if !ownRegion && !data.LocationType.IsUnknown() && data.LocationType.ValueString() == "locations" && !idsSet && !namesSet && !idsUnknown && !namesUnknown {
 		resp.Diagnostics.AddError(
 			"Missing Location Configuration",
 			"One of 'location_ids' or 'location_names' is required when location_type is 'locations'.",
@@ -1164,6 +1215,9 @@ func modelToInput(ctx context.Context, m *MonitorModel, client *apiclient.Client
 		input.PageSpeed = pageSpeed
 	}
 
+	// Playwright
+	input.Playwright = playwrightInput(ctx, m.Playwright, &diags)
+
 	return input, diags
 }
 
@@ -1228,22 +1282,28 @@ func apiToModel(ctx context.Context, monitor *apiclient.Monitor, m *MonitorModel
 		m.CertExpiryThresholds = types.SetNull(types.Int64Type)
 	}
 
+	// A browser check has no target or timeouts of its own: the script names
+	// what it opens and the whole run has a fixed time. A save in the app
+	// stores an empty url and host, port 0 and its own timeouts, which are no
+	// change to the check.
+	browserCheck := monitor.Type == "PLAYWRIGHT"
+
 	// URL
-	if monitor.URL != nil {
+	if monitor.URL != nil && !(browserCheck && *monitor.URL == "") {
 		m.URL = types.StringValue(*monitor.URL)
 	} else {
 		m.URL = types.StringNull()
 	}
 
 	// Host
-	if monitor.Host != nil {
+	if monitor.Host != nil && !(browserCheck && *monitor.Host == "") {
 		m.Host = types.StringValue(*monitor.Host)
 	} else {
 		m.Host = types.StringNull()
 	}
 
 	// Port
-	if monitor.Port != nil {
+	if monitor.Port != nil && !(browserCheck && *monitor.Port == 0) {
 		m.Port = types.Int64Value(int64(*monitor.Port))
 	} else {
 		m.Port = types.Int64Null()
@@ -1320,15 +1380,19 @@ func apiToModel(ctx context.Context, monitor *apiclient.Monitor, m *MonitorModel
 	}
 	// else: keep existing value in state
 
-	// RWTimeout
-	if monitor.RWTimeout != nil {
+	// RWTimeout: what is planned or stored stays for a browser check
+	if browserCheck && !m.RWTimeout.IsNull() && !m.RWTimeout.IsUnknown() {
+		// keep
+	} else if monitor.RWTimeout != nil {
 		m.RWTimeout = types.Int64Value(int64(*monitor.RWTimeout))
 	} else {
 		m.RWTimeout = types.Int64Null()
 	}
 
-	// ConnectionTimeout
-	if monitor.ConnectionTimeout != nil {
+	// ConnectionTimeout: the same
+	if browserCheck && !m.ConnectionTimeout.IsNull() && !m.ConnectionTimeout.IsUnknown() {
+		// keep
+	} else if monitor.ConnectionTimeout != nil {
 		m.ConnectionTimeout = types.Int64Value(int64(*monitor.ConnectionTimeout))
 	} else {
 		m.ConnectionTimeout = types.Int64Null()
@@ -1594,6 +1658,9 @@ func apiToModel(ctx context.Context, monitor *apiclient.Monitor, m *MonitorModel
 	} else {
 		m.PageSpeed = types.ObjectNull(pageSpeedAttrTypes)
 	}
+
+	// Playwright
+	m.Playwright = playwrightValue(ctx, monitor.Playwright, m.Playwright, &diags)
 
 	return diags
 }

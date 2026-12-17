@@ -48,6 +48,8 @@ Fetches a single monitor by ID or name.
 - `locations_down_to_alert` (Number) Number of locations that must be down to trigger an alert.
 - `max_redirects` (Number) Maximum number of redirects to follow.
 - `monitor_group_id` (Number) Monitor group ID.
+- `page_speed` (Attributes) Page speed settings of a PAGESPEED monitor. Null for other monitor types. (see [below for nested schema](#nestedatt--page_speed))
+- `playwright` (Attributes) Browser check settings of a PLAYWRIGHT monitor. Null for other monitor types. (see [below for nested schema](#nestedatt--playwright))
 - `port` (Number) Port to monitor (for port monitors).
 - `region` (String) Region for region-based location type.
 - `rw_timeout` (Number) Read/write timeout in milliseconds.
@@ -56,3 +58,31 @@ Fetches a single monitor by ID or name.
 - `type` (String) The type of the monitor (http, ping, port, dns).
 - `url` (String) URL to monitor (for HTTP monitors).
 - `warning_threshold_ms` (Number) Response time warning threshold in milliseconds.
+
+<a id="nestedatt--page_speed"></a>
+### Nested Schema for `page_speed`
+
+Read-Only:
+
+- `breaches_to_alert` (Number) Consecutive breaching audits before an incident opens.
+- `device` (String) The device the page is audited as: mobile or desktop.
+- `max_cls` (Number) The Cumulative Layout Shift above which an audit is a breach. Null when not set.
+- `max_lcp_ms` (Number) The Largest Contentful Paint, in milliseconds, above which an audit is a breach. Null when not set.
+- `max_tbt_ms` (Number) The Total Blocking Time, in milliseconds, above which an audit is a breach. Null when not set.
+- `min_performance_score` (Number) The Lighthouse performance score below which an audit is a breach. Null when not set.
+- `pair_id` (String) The ID the desktop and the mobile monitor of a page share. Null for a monitor that is not paired.
+- `region` (String) The region the audit runs in (e.g. "eu-central-1").
+
+
+<a id="nestedatt--playwright"></a>
+### Nested Schema for `playwright`
+
+Read-Only:
+
+- `env_vars` (Map of String) Environment variables of the script that are not secret. Values the API does not return, because the API key may not edit the monitor, are left out.
+- `region` (String) The region the check runs in (e.g. "eu-central-1").
+- `retry_region` (String) The region a failed run is tried again from, before the check counts as failed.
+- `runtime` (String) The runtime the script runs on: a pinned set of Playwright and Node versions (e.g. "2027.02").
+- `runtime_end_of_life` (String) The last day (YYYY-MM-DD) the runtime runs, when it is deprecated; after it the check moves to the default runtime. Null for a runtime that is not deprecated.
+- `script` (String) The Playwright script the check runs. Null when the API key may not edit the monitor.
+- `secret_env_var_names` (List of String) Names of the secret environment variables of the script, sorted. The API never returns their values.

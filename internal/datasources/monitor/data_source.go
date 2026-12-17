@@ -57,6 +57,8 @@ type monitorDataSourceModel struct {
 	DNSMonitoringMode    types.String `tfsdk:"dns_monitoring_mode"`
 	Status               types.String `tfsdk:"status"`
 	LastCheckError       types.String `tfsdk:"last_check_error"`
+	PageSpeed            types.Object `tfsdk:"page_speed"`
+	Playwright           types.Object `tfsdk:"playwright"`
 	CreatedAt            types.String `tfsdk:"created_at"`
 }
 
@@ -220,6 +222,8 @@ func (d *monitorDataSource) Schema(_ context.Context, _ datasource.SchemaRequest
 				Description: "HTTPS_CERT and TCP_CERT monitors: why the last check failed, e.g. an expired or untrusted certificate. Null while the monitor is up, and for other monitor types.",
 				Computed:    true,
 			},
+			"page_speed": pageSpeedSchema(),
+			"playwright": playwrightSchema(),
 			"created_at": schema.StringAttribute{
 				Description: "Creation timestamp.",
 				Computed:    true,
@@ -273,7 +277,14 @@ func (d *monitorDataSource) Read(ctx context.Context, req datasource.ReadRequest
 			resp.Diagnostics.AddError("Multiple monitors found", fmt.Sprintf("Multiple monitors found with name %q, use id instead.", name))
 			return
 		}
-		monitor = &matches[0]
+		// The list leaves out what only a single monitor has, such as its
+		// page speed and browser check settings.
+		result, err := d.client.GetMonitor(int(matches[0].ID))
+		if err != nil {
+			resp.Diagnostics.AddError("Error reading monitor", err.Error())
+			return
+		}
+		monitor = result
 	} else {
 		result, err := d.client.GetMonitor(int(state.ID.ValueInt64()))
 		if err != nil {
@@ -318,6 +329,8 @@ func (d *monitorDataSource) Read(ctx context.Context, req datasource.ReadRequest
 	}
 	state.ConfirmationRegion = helpers.StringValue(monitor.ConfirmationRegion)
 	state.LastCheckError = helpers.StringValue(monitor.LastCheckError)
+	state.PageSpeed = pageSpeedValue(monitor.PageSpeed, &resp.Diagnostics)
+	state.Playwright = playwrightValue(ctx, monitor.Playwright, &resp.Diagnostics)
 	if len(monitor.CertExpiryThresholds) > 0 {
 		thresholds, diags := types.ListValueFrom(ctx, types.Int64Type, monitor.CertExpiryThresholds)
 		resp.Diagnostics.Append(diags...)

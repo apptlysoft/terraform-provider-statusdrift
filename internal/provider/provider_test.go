@@ -39,7 +39,9 @@ func TestProviderSchema(t *testing.T) {
 			t.Errorf("resource %s is not registered", name)
 		}
 	}
-	if _, ok := resp.DataSourceSchemas["statusdrift_page_speed_regions"]; !ok {
-		t.Error("data source statusdrift_page_speed_regions is not registered")
+	for _, name := range []string{"statusdrift_page_speed_regions", "statusdrift_playwright_regions"} {
+		if _, ok := resp.DataSourceSchemas[name]; !ok {
+			t.Errorf("data source %s is not registered", name)
+		}
 	}
 }

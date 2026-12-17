@@ -14,6 +14,7 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/resource"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/booldefault"
+	"github.com/hashicorp/terraform-plugin-framework/resource/schema/boolplanmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/int64planmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/planmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/stringdefault"
@@ -76,10 +77,12 @@ func (r *onCallPolicyResource) Schema(_ context.Context, _ resource.SchemaReques
 				Default:     booldefault.StaticBool(true),
 			},
 			"is_default": schema.BoolAttribute{
-				Description: "Whether this is the default organization on-call policy. Only one policy can be default. Only applies to org_default scope.",
+				Description: "Whether this is the default organization on-call policy. Only one policy can be default. Only applies to org_default scope. Set it to true to make the policy the default. Left out, it tells what the API has: the first org_default policy of an organization is made the default, and stays it until another policy is. A default policy cannot be unset: set is_default = true on the policy that should take over.",
 				Optional:    true,
 				Computed:    true,
-				Default:     booldefault.StaticBool(false),
+				PlanModifiers: []planmodifier.Bool{
+					boolplanmodifier.UseStateForUnknown(),
+				},
 			},
 			"scope_type": schema.StringAttribute{
 				Description: "Policy scope: org_default (organization-wide) or monitor_group (group-specific).",
@@ -223,9 +226,21 @@ func (r *onCallPolicyResource) Create(ctx context.Context, req resource.CreateRe
 		}
 	}
 
+	notDefault := plannedNotDefault(plan.IsDefault, result)
 	apiToModel(result, &plan, &resp.Diagnostics)
 	if resp.Diagnostics.HasError() {
 		return
+	}
+	if notDefault {
+		// The API makes the first organization-wide policy the default. A policy
+		// with is_default = true that is created next to this one takes it over.
+		plan.IsDefault = types.BoolValue(false)
+		resp.Diagnostics.AddAttributeWarning(
+			path.Root("is_default"),
+			"On-call policy was made the default",
+			fmt.Sprintf("Policy %d has is_default = false, but the organization had no default on-call policy, so the API made it the default. "+
+				"It stays the default until is_default = true is set on another policy.", result.ID),
+		)
 	}
 
 	tflog.Trace(ctx, "created on-call policy", map[string]any{"id": result.ID})
@@ -291,6 +306,16 @@ func (r *onCallPolicyResource) Update(ctx context.Context, req resource.UpdateRe
 			resp.Diagnostics.AddError("Error setting default on-call policy", fmt.Sprintf("Policy updated but could not set as default: %s", err))
 			return
 		}
+	}
+
+	if plannedNotDefault(plan.IsDefault, result) {
+		resp.Diagnostics.AddAttributeError(
+			path.Root("is_default"),
+			"The default on-call policy cannot be unset",
+			fmt.Sprintf("Policy %d is the default on-call policy of the organization, and an organization with org_default policies always has one. "+
+				"Set is_default = true on the policy that should be the default instead, or remove is_default from this one.", id),
+		)
+		return
 	}
 
 	apiToModel(result, &plan, &resp.Diagnostics)
@@ -428,6 +453,12 @@ func modelToInput(ctx context.Context, m *OnCallPolicyModel, diags *diag.Diagnos
 	}
 
 	return input
+}
+
+// plannedNotDefault tells whether the configuration has is_default = false for
+// a policy the API has as the default. The API has no way to unset the default.
+func plannedNotDefault(planned types.Bool, p *apiclient.OnCallPolicy) bool {
+	return !planned.IsNull() && !planned.IsUnknown() && !planned.ValueBool() && p.IsDefault
 }
 
 func apiToModel(p *apiclient.OnCallPolicy, m *OnCallPolicyModel, diags *diag.Diagnostics) {

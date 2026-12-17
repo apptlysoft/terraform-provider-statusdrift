@@ -1,8 +1,13 @@
 package on_call_policy
 
 import (
+	"context"
 	"errors"
 	"testing"
+
+	"github.com/hashicorp/terraform-plugin-framework/resource"
+	"github.com/hashicorp/terraform-plugin-framework/resource/schema"
+	"github.com/hashicorp/terraform-plugin-framework/types"
 
 	"github.com/apptlysoft/terraform-provider-statusdrift/internal/apiclient"
 )
@@ -158,5 +163,43 @@ func TestDeletePolicyPassesOtherErrorsThrough(t *testing.T) {
 	var apiErr *apiclient.APIError
 	if !errors.As(err, &apiErr) || apiErr.StatusCode != 404 {
 		t.Fatalf("got %v, want the 404", err)
+	}
+}
+
+// The API makes the first organization-wide policy of an organization the
+// default, so is_default has no default of its own: left out, it is what the
+// API says, and a new policy that became the default is no inconsistent result.
+func TestIsDefaultFollowsTheAPIWhenLeftOut(t *testing.T) {
+	var resp resource.SchemaResponse
+	NewResource().Schema(context.Background(), resource.SchemaRequest{}, &resp)
+	attribute, ok := resp.Schema.Attributes["is_default"].(schema.BoolAttribute)
+	if !ok {
+		t.Fatal("is_default is not a bool attribute")
+	}
+	if !attribute.Optional || !attribute.Computed || attribute.Default != nil {
+		t.Errorf("is_default must be optional and computed with no default: %+v", attribute)
+	}
+	if len(attribute.PlanModifiers) != 1 {
+		t.Errorf("is_default must keep its state when left out, got %d plan modifiers", len(attribute.PlanModifiers))
+	}
+}
+
+func TestPlannedNotDefault(t *testing.T) {
+	isDefault := policy(1, "org_default", true)
+	notDefault := policy(2, "org_default", false)
+	for name, tt := range map[string]struct {
+		planned types.Bool
+		policy  apiclient.OnCallPolicy
+		want    bool
+	}{
+		"false, made the default by the API": {types.BoolValue(false), isDefault, true},
+		"false, not the default":             {types.BoolValue(false), notDefault, false},
+		"true, the default":                  {types.BoolValue(true), isDefault, false},
+		"left out, made the default":         {types.BoolUnknown(), isDefault, false},
+		"null, the default":                  {types.BoolNull(), isDefault, false},
+	} {
+		if got := plannedNotDefault(tt.planned, &tt.policy); got != tt.want {
+			t.Errorf("%s: plannedNotDefault = %v, want %v", name, got, tt.want)
+		}
 	}
 }

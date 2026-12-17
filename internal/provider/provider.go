@@ -34,6 +34,7 @@ import (
 	datasourceOnCallSchedule "github.com/apptlysoft/terraform-provider-statusdrift/internal/datasources/on_call_schedule"
 	datasourceOnCallSchedules "github.com/apptlysoft/terraform-provider-statusdrift/internal/datasources/on_call_schedules"
 	datasourcePageSpeedRegions "github.com/apptlysoft/terraform-provider-statusdrift/internal/datasources/page_speed_regions"
+	datasourcePlaywrightRegions "github.com/apptlysoft/terraform-provider-statusdrift/internal/datasources/playwright_regions"
 	datasourceSlaPolicies "github.com/apptlysoft/terraform-provider-statusdrift/internal/datasources/sla_policies"
 	datasourceSlaPolicy "github.com/apptlysoft/terraform-provider-statusdrift/internal/datasources/sla_policy"
 	datasourceStatusPage "github.com/apptlysoft/terraform-provider-statusdrift/internal/datasources/status_page"
@@ -189,6 +190,7 @@ func (p *StatusDriftProvider) DataSources(_ context.Context) []func() datasource
 		datasourceMaintenanceWindows.NewDataSource,
 		datasourceLocations.NewDataSource,
 		datasourcePageSpeedRegions.NewDataSource,
+		datasourcePlaywrightRegions.NewDataSource,
 		datasourceStatusPageSection.NewDataSource,
 		datasourceStatusPageSections.NewDataSource,
 		datasourceStatusPageAnnouncement.NewDataSource,

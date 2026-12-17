@@ -45,6 +45,24 @@ type MonitorModel struct {
 	Alerts               types.List   `tfsdk:"alert"`
 	Assertions           types.List   `tfsdk:"assertion"`
 	PageSpeed            types.Object `tfsdk:"page_speed"`
+	Playwright           types.Object `tfsdk:"playwright"`
+}
+
+// PlaywrightModel holds the settings of a PLAYWRIGHT monitor (a browser check).
+type PlaywrightModel struct {
+	Script        types.String `tfsdk:"script"`
+	Region        types.String `tfsdk:"region"`
+	Runtime       types.String `tfsdk:"runtime"`
+	EnvVars       types.Map    `tfsdk:"env_vars"`
+	SecretEnvVars types.Map    `tfsdk:"secret_env_vars"`
+}
+
+var playwrightAttrTypes = map[string]attr.Type{
+	"script":          types.StringType,
+	"region":          types.StringType,
+	"runtime":         types.StringType,
+	"env_vars":        types.MapType{ElemType: types.StringType},
+	"secret_env_vars": types.MapType{ElemType: types.StringType},
 }
 
 // PageSpeedModel holds the settings of a PAGESPEED monitor.
